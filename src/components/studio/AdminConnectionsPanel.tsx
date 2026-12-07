@@ -5,9 +5,9 @@ import type { PublicProviderConnection } from "@/lib/connection-store";
 import { parseApiMarketProducts, type ApiMarketProduct } from "@/lib/api-market-products";
 import { AdminAccess } from "./AdminAccess";
 
-type Provider = "openrouter" | "openai" | "elevenlabs" | "higgsfield" | "api-market" | "apimart" | "deepseek";
-const names = { openrouter: "OpenRouter", openai: "OpenAI", elevenlabs: "ElevenLabs", higgsfield: "Higgsfield", "api-market": "API.market", apimart: "APIMart", deepseek: "DeepSeek" };
-const AVAILABLE_PROVIDERS: Provider[] = ["openrouter", "openai", "elevenlabs", "apimart", "deepseek"];
+type Provider = "openrouter" | "openai" | "elevenlabs" | "higgsfield" | "api-market" | "apimart" | "deepseek" | "openuncensored";
+const names = { openrouter: "OpenRouter", openai: "OpenAI", elevenlabs: "ElevenLabs", higgsfield: "Higgsfield", "api-market": "API.market", apimart: "APIMart", deepseek: "DeepSeek", openuncensored: "OpenUncensored" };
+const AVAILABLE_PROVIDERS: Provider[] = ["openrouter", "openai", "elevenlabs", "apimart", "deepseek", "openuncensored"];
 const providerHints: Record<Provider, string> = {
     openrouter: "Imagen, vídeo y audio",
     openai: "Edición de imágenes",
@@ -16,6 +16,7 @@ const providerHints: Record<Provider, string> = {
     "api-market": "Productos MCP suscritos",
     apimart: "Modelos visuales unificados",
     deepseek: "Chat, razonamiento y búsqueda web",
+    openuncensored: "Chat con catálogo dinámico de modelos",
 };
 const empty = { provider: "openrouter" as Provider, name: "", apiKey: "", workspace: "", slug: "", mediaType: "image", toolName: "", statusToolName: "", enabled: true, isDefault: true };
 
@@ -129,6 +130,7 @@ export function AdminConnectionsPanel({ onBack }: { onBack: () => void }) {
                         <label className="block text-sm">Nombre<input className={input} value={form.name} onChange={(event) => change("name", event.target.value)} placeholder={names[form.provider]} maxLength={80} /></label>
                         <label className="block text-sm">API key<input type="password" autoComplete="off" className={input} value={form.apiKey} onChange={(event) => change("apiKey", event.target.value)} placeholder={id ? "Vacío para conservar la clave guardada" : "Pega tu clave de API"} required={!id} maxLength={4096} /></label>
                         {form.provider === "apimart" && <p className="rounded-xl border border-[#ff4d4d]/25 bg-[#ff4d4d]/5 p-3 text-xs leading-relaxed text-white/65">Pega una clave creada en APIMart. El catálogo de modelos de imagen y vídeo se consulta automáticamente al guardar; no requiere workspace ni slug.</p>}
+                        {form.provider === "openuncensored" && <p className="rounded-xl border border-[#ff4d4d]/25 bg-[#ff4d4d]/5 p-3 text-xs leading-relaxed text-white/65">Pega una clave que comience con ou-. La clave queda cifrada en el servidor y los modelos disponibles se consultan automáticamente.</p>}
                         {form.provider === "api-market" && <div className="space-y-4">
                             <div className="flex flex-wrap gap-2" role="group" aria-label="Modo de API.market"><button type="button" className={`${button} ${marketMode === "catalog" ? "border-[#ff4d4d] bg-[#ff4d4d]/10" : ""}`} onClick={() => setMarketMode("catalog")}>Varios modelos</button><button type="button" className={`${button} ${marketMode === "product" ? "border-[#ff4d4d] bg-[#ff4d4d]/10" : ""}`} onClick={() => setMarketMode("product")}>Producto individual · avanzado</button></div>
                             {marketMode === "catalog" ? <>

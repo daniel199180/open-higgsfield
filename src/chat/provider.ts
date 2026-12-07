@@ -2,19 +2,19 @@ import { getConnectionForProvider, getStoredConnections, type ProviderConnection
 import { providerFetch } from "@/providers/secure-fetch";
 import type { TextModel, WebSource } from "./types";
 
-type TextProvider = "openrouter" | "apimart" | "deepseek";
+type TextProvider = "openrouter" | "apimart" | "deepseek" | "openuncensored";
 type CompletionMessage = { role: "system" | "user" | "assistant"; content: string };
 export interface TextCompletionOptions { webSearch?: boolean; reasoning?: boolean; skillPrompt?: string; attachmentsContext?: string; }
 export interface TextCompletionResult { response: Response; sources: WebSource[]; }
 
 function runtimeId(provider: TextProvider, connectionId: string, modelId: string): string { return `${provider}:text:${encodeURIComponent(connectionId)}:${encodeURIComponent(modelId)}`; }
 function parseRuntimeId(id: string): { provider: TextProvider; connectionId: string; modelId: string } | undefined {
-    const match = /^(openrouter|apimart|deepseek):text:([^:]+):(.+)$/.exec(id);
+    const match = /^(openrouter|apimart|deepseek|openuncensored):text:([^:]+):(.+)$/.exec(id);
     if (!match) return undefined;
     try { return { provider: match[1] as TextProvider, connectionId: decodeURIComponent(match[2]), modelId: decodeURIComponent(match[3]) }; } catch { return undefined; }
 }
 function baseUrl(provider: TextProvider, connection: ProviderConnection): string {
-    const fallback = provider === "apimart" ? "https://api.apimart.ai/v1" : provider === "deepseek" ? "https://api.deepseek.com" : "https://openrouter.ai/api/v1";
+    const fallback = provider === "apimart" ? "https://api.apimart.ai/v1" : provider === "deepseek" ? "https://api.deepseek.com" : provider === "openuncensored" ? "https://api.openuncensored.com/v1" : "https://openrouter.ai/api/v1";
     return (connection.config.baseUrl || fallback).replace(/\/$/, "");
 }
 function deepSeekV1(connection: ProviderConnection): string { const base = baseUrl("deepseek", connection); return base.endsWith("/v1") ? base : `${base}/v1`; }
@@ -22,6 +22,7 @@ function headers(connection: ProviderConnection, provider: TextProvider): Record
     const result: Record<string, string> = { Authorization: `Bearer ${connection.credentials.apiKey}`, "Content-Type": "application/json" };
     if (provider === "openrouter" && connection.config.httpReferer) result["HTTP-Referer"] = connection.config.httpReferer;
     if (provider === "openrouter" && connection.config.appTitle) result["X-OpenRouter-Title"] = connection.config.appTitle;
+    if (provider === "openuncensored") result["X-Title"] = connection.config.appTitle || "Open-Higgsfield";
     return result;
 }
 async function providerConnections(provider: TextProvider): Promise<ProviderConnection[]> {
@@ -42,7 +43,7 @@ async function listProviderTextModels(provider: TextProvider): Promise<TextModel
     const connections = await providerConnections(provider);
     const groups = await Promise.all(connections.map(async (connection) => {
         try {
-            const path = provider === "openrouter" ? `${baseUrl(provider, connection)}/models?output_modalities=text` : `${provider === "deepseek" ? deepSeekV1(connection) : baseUrl(provider, connection)}/models`;
+            const path = provider === "openrouter" ? `${baseUrl(provider, connection)}/models?output_modalities=text` : provider === "openuncensored" ? `${baseUrl(provider, connection)}/models?available=true` : `${provider === "deepseek" ? deepSeekV1(connection) : baseUrl(provider, connection)}/models`;
             const response = await providerFetch(provider, path, { headers: headers(connection, provider), signal: AbortSignal.timeout(15_000) });
             if (!response.ok) return [] as TextModel[];
             const payload = await response.json().catch(() => ({})) as { data?: unknown };
@@ -51,19 +52,20 @@ async function listProviderTextModels(provider: TextProvider): Promise<TextModel
                 const providerModelId = String(model.id ?? model.model ?? model.canonical_slug ?? "");
                 if (!providerModelId) return undefined;
                 const contextLength = typeof model.context_length === "number" && Number.isFinite(model.context_length) ? model.context_length : undefined;
-                return { id: runtimeId(provider, connection.id, providerModelId), label: String(model.name ?? model.display_name ?? providerModelId), provider, providerModelId, providerConnectionId: connection.id, ...(contextLength !== undefined ? { contextLength } : {}) };
+                const modelLabel = String(model.name ?? model.display_name ?? providerModelId);
+                return { id: runtimeId(provider, connection.id, providerModelId), label: provider === "openuncensored" ? `${modelLabel} · OpenUncensored` : modelLabel, provider, providerModelId, providerConnectionId: connection.id, ...(contextLength !== undefined ? { contextLength } : {}) };
             }).filter((model): model is TextModel => Boolean(model));
         } catch { return [] as TextModel[]; }
     }));
     return groups.flat();
 }
 export async function listTextModels(): Promise<TextModel[]> {
-    const groups = await Promise.all([listProviderTextModels("openrouter"), listProviderTextModels("apimart"), listProviderTextModels("deepseek")]);
+    const groups = await Promise.all([listProviderTextModels("openrouter"), listProviderTextModels("apimart"), listProviderTextModels("deepseek"), listProviderTextModels("openuncensored")]);
     const seen = new Set<string>();
     return groups.flat().filter((model) => { const key = `${model.provider}:${model.providerConnectionId}:${model.providerModelId}`; if (seen.has(key)) return false; seen.add(key); return true; });
 }
 function providerError(provider: TextProvider, status: number): string {
-    const prefix = provider === "apimart" ? "APIMART" : provider === "deepseek" ? "DEEPSEEK" : "OPENROUTER";
+    const prefix = provider === "apimart" ? "APIMART" : provider === "deepseek" ? "DEEPSEEK" : provider === "openuncensored" ? "OPENUNCENSORED" : "OPENROUTER";
     if (status === 401 || status === 403) return `ERR_${prefix}_${provider === "openrouter" ? "AUTH" : "KEY_REJECTED"}`;
     if (status === 402) return `ERR_${prefix}_CREDITS`;
     if (status === 404) return `ERR_${prefix}_MODEL_UNAVAILABLE`;
@@ -91,7 +93,7 @@ export async function streamTextCompletion(modelId: string, messages: Completion
     const parsed = parseRuntimeId(modelId);
     if (!parsed) throw new Error("ERR_TEXT_MODEL_INVALID");
     const connection = await getConnectionForProvider(parsed.provider, parsed.connectionId);
-    const prefix = parsed.provider === "apimart" ? "APIMART" : parsed.provider === "deepseek" ? "DEEPSEEK" : "OPENROUTER";
+    const prefix = parsed.provider === "apimart" ? "APIMART" : parsed.provider === "deepseek" ? "DEEPSEEK" : parsed.provider === "openuncensored" ? "OPENUNCENSORED" : "OPENROUTER";
     if (!connection?.credentials.apiKey) throw new Error(`ERR_${prefix}_API_KEY_NOT_CONFIGURED`);
     let sources: WebSource[] = [];
     const nextMessages = [...messages];

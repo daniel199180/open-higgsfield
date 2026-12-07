@@ -101,8 +101,13 @@ test("single-admin setup, encrypted connections and security boundaries", async 
     await t.test("schema validation, official destinations and safe relative polling URLs", () => {
         assert.equal(connectionSchema.safeParse({ provider: "openrouter", name: "test", credentials: { apiKey: "abc\r\nInjected: yes" } }).success, false);
         assert.throws(() => validateConnectionConfig({ provider: "openrouter", name: "test", credentials: {}, config: { baseUrl: "https://evil.example" } }), /ERR_PROVIDER_URL_NOT_ALLOWED/);
+        assert.equal(connectionSchema.safeParse({ provider: "openuncensored", name: "OpenUncensored", credentials: { apiKey: "ou-test" } }).success, true);
+        assert.doesNotThrow(() => validateConnectionConfig({ provider: "openuncensored", name: "OpenUncensored", credentials: { apiKey: "ou-test" }, config: { baseUrl: "https://api.openuncensored.com/v1" } }));
+        assert.throws(() => validateConnectionConfig({ provider: "openuncensored", name: "test", credentials: {}, config: { baseUrl: "https://evil.example/v1" } }), /ERR_PROVIDER_URL_NOT_ALLOWED/);
         for (const url of ["http://127.0.0.1/", "https://openrouter.ai.evil.example/api/v1", "https://secret@openrouter.ai/api/v1", "https://openrouter.ai/api/v1/../../admin", "https://api.higgsfield.ai/"]) assert.throws(() => providerUrl("openrouter", url));
         assert.equal(providerUrl("openrouter", "/api/v1/videos/job123").href, "https://openrouter.ai/api/v1/videos/job123");
+        assert.equal(providerUrl("openuncensored", "/v1/models?available=true").href, "https://api.openuncensored.com/v1/models?available=true");
+        assert.throws(() => providerUrl("openuncensored", "https://api.openuncensored.com.evil.example/v1/models"));
     });
     await t.test("CSRF and JSON size/type controls reject invalid requests", async () => {
         process.env.OPEN_HIGGSFIELD_APP_ORIGIN = "http://localhost:3000";

@@ -8,6 +8,7 @@ export const PROVIDER_BASES = {
     "api-market": "https://prod.api.market/api/mcp",
     apimart: "https://api.apimart.ai/v1",
     deepseek: "https://api.deepseek.com",
+    openuncensored: "https://api.openuncensored.com/v1",
 } as const;
 export type ConfigurableProvider = keyof typeof PROVIDER_BASES;
 

@@ -37,7 +37,7 @@ export interface ChatSessionDetail extends ChatSession {
 export interface TextModel {
     id: string;
     label: string;
-    provider: "openrouter" | "apimart" | "deepseek";
+    provider: "openrouter" | "apimart" | "deepseek" | "openuncensored";
     providerModelId: string;
     providerConnectionId: string;
     contextLength?: number;

@@ -230,6 +230,19 @@ function envConnection(provider: ProviderId): ProviderConnection | undefined {
             updatedAt: now,
         };
     }
+    if (provider === "openuncensored" && process.env.OPENUNCENSORED_API_KEY) {
+        return {
+            id: "env:openuncensored",
+            provider,
+            name: "OpenUncensored (.env.local)",
+            enabled: true,
+            isDefault: false,
+            config: { baseUrl: process.env.OPENUNCENSORED_BASE_URL || "https://api.openuncensored.com/v1" },
+            credentials: { apiKey: process.env.OPENUNCENSORED_API_KEY },
+            createdAt: now,
+            updatedAt: now,
+        };
+    }
     return undefined;
 }
 

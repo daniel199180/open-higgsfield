@@ -13,7 +13,8 @@ export type ProviderId =
     | "higgsfield"
     | "api-market"
     | "apimart"
-    | "deepseek";
+    | "deepseek"
+    | "openuncensored";
 export type GenerationStatus = "CREATED" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "ERROR" | "CANCELLED";
 
 export interface GeneratedAsset {

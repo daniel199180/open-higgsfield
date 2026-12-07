@@ -70,5 +70,15 @@ export async function testProviderConnection(connection: ProviderConnection): Pr
         return { message: "DeepSeek conectado" };
     }
 
+    if (connection.provider === "openuncensored") {
+        const response = await providerFetch("openuncensored", "/v1/models?available=true", {
+            headers: { Authorization: `Bearer ${apiKey}`, "X-Title": "Open-Higgsfield" },
+            signal: AbortSignal.timeout(15_000),
+        });
+        if (!response.ok) throw new Error(`ERR_OPENUNCENSORED_CONNECTION_FAILED: ${response.status}`);
+        const payload = await response.json().catch(() => ({})) as { data?: unknown[] };
+        return { message: `OpenUncensored conectado · ${Array.isArray(payload.data) ? payload.data.length : 0} modelos disponibles` };
+    }
+
     throw new Error("ERR_PROVIDER_CONNECTION_TEST_UNSUPPORTED");
 }

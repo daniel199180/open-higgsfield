@@ -1,8 +1,11 @@
+export const NANO_BANANA_3 = "google/gemini-nano-banana-3";
+
 export const OPENROUTER_EDIT_MODELS = [
     { id: "openai/gpt-image-2.6-sunburst", label: "OpenRouter · GPT Image 2.6 Sunburst · precisión" },
     { id: "openai/gpt-image-2.6-flare", label: "OpenRouter · GPT Image 2.6 Flare · rápido" },
     { id: "openai/gpt-image-2.5-sunburst", label: "OpenRouter · GPT Image 2.5 Sunburst · precisión" },
     { id: "openai/gpt-image-2.5-flare", label: "OpenRouter · GPT Image 2.5 Flare · rápido" },
+    { id: NANO_BANANA_3, label: "OpenRouter · Nano Banana 3" },
 ] as const;
 
 export type OpenRouterEditModel = (typeof OPENROUTER_EDIT_MODELS)[number]["id"];
@@ -33,19 +36,37 @@ export function availableOpenRouterEditModels(rows: unknown): Array<(typeof OPEN
         const refs = item.supported_parameters?.input_references as { max?: unknown } | undefined;
         return Array.isArray(input) && input.includes("image") && Array.isArray(output) && output.includes("image")
             && typeof refs?.max === "number" && refs.max >= 1
-            && values(item.supported_parameters?.quality).includes("high")
-            && values(item.supported_parameters?.aspect_ratio).includes("auto");
+            && (item.id === NANO_BANANA_3
+                ? values(item.supported_parameters?.resolution).length > 0 && supportedOpenRouterEditRatios(item).length > 0
+                : values(item.supported_parameters?.quality).includes("high") && supportedOpenRouterEditRatios(item).includes("auto"));
     }));
 }
 
-export function supportsOpenRouterEditOptions(row: CatalogRow | undefined, quality: string, aspectRatio: string, references: number): boolean {
+export function supportsOpenRouterEditOptions(row: CatalogRow | undefined, quality: string | undefined, aspectRatio: string, references: number, resolution?: string): boolean {
     const supported = row?.supported_parameters;
     const refs = supported?.input_references as { max?: unknown } | undefined;
     return typeof refs?.max === "number" && refs.max >= references
-        && values(supported?.quality).includes(quality)
+        && (row?.id === NANO_BANANA_3
+            ? quality === undefined && values(supported?.resolution).includes(resolution ?? "")
+            : resolution === undefined && values(supported?.quality).includes(quality ?? ""))
         && values(supported?.aspect_ratio).includes(aspectRatio);
 }
 
 export function supportedOpenRouterEditRatios(row: CatalogRow | undefined): string[] {
     return values(row?.supported_parameters?.aspect_ratio);
+}
+
+/** Choose the supported canvas with the smallest proportional change from the source. */
+export function closestEditRatio(ratios: string[], width: number, height: number): string {
+    let closest = "";
+    let best = Infinity;
+    for (const ratio of ratios) {
+        const [w, h] = ratio.split(":").map(Number);
+        const distance = Math.abs(Math.log((w / h) / (width / height)));
+        if (distance < best) {
+            closest = ratio;
+            best = distance;
+        }
+    }
+    return closest;
 }

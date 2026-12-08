@@ -5,7 +5,7 @@ import { generationEndpoint } from "@/lib/generation-request";
 import { submitGeneration } from "@/lib/generation-service";
 import { editGuideForOpenRouter, ImageEditInputError, maskForImageEdit, normalizeImageEditInput, parseImageEditComments, persistImageEditSource, taskImageForEdit } from "@/lib/image-edit-source";
 import { OPENAI_EDIT_MODELS } from "@/lib/openai-edit-models";
-import { supportsOpenRouterEditOptions, supportedOpenRouterEditRatios } from "@/lib/openrouter-edit-models";
+import { closestEditRatio, NANO_BANANA_3, supportsOpenRouterEditOptions, supportedOpenRouterEditRatios } from "@/lib/openrouter-edit-models";
 import { OUTPAINT_RATIOS, planOutpaint, type OutpaintPadding, type OutpaintRatio } from "@/lib/image-outpaint";
 import { finishOutpaint, makeOutpaintGuide } from "@/lib/image-outpaint-server";
 import { authorizeRequest, securityError } from "@/lib/api-security";
@@ -33,6 +33,7 @@ type EditorModel = {
     providerModelId: string;
     connectionId: string;
     aspectRatios: string[];
+    resolutions: string[];
     supportsExpand: boolean;
     supportsMask: boolean;
 };
@@ -92,6 +93,8 @@ function editorModel(capability: ModelCapabilities): EditorModel {
         providerModelId: capability.provider_model_id,
         connectionId: capability.provider_connection_id,
         aspectRatios,
+        resolutions: provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3
+            ? capability.custom_fields.find(field => field.id === "resolution")?.options ?? [] : [],
         supportsExpand: provider === "openrouter",
         supportsMask: provider === "openrouter" || provider === "openai",
     };
@@ -183,12 +186,10 @@ async function editImage(req: NextRequest) {
         const prompt = oneText(form, "prompt", 3000).trim();
         const model = oneText(form, "model", MAX_EDITOR_MODEL_ID_LENGTH);
         const aspectRatio = oneText(form, "aspectRatio", 20);
-        const quality = oneText(form, "quality", 20);
         const operation = oneText(form, "operation", 10);
         const comments = parseImageEditComments(oneText(form, "comments", 5000));
         const expanding = operation === "expand";
-        if (!(expanding ? aspectRatio === "auto" : ratios.includes(aspectRatio as typeof ratios[number])) ||
-            !qualities.includes(quality as typeof qualities[number]) || !["edit", "erase", "expand"].includes(operation)) throw new ImageEditInputError("Elige opciones de edición válidas.");
+        if ((expanding && aspectRatio !== "auto") || !["edit", "erase", "expand"].includes(operation)) throw new ImageEditInputError("Elige opciones de edición válidas.");
         const padding = expanding ? readOutpaintPadding(form) : null;
         if (expanding && !prompt) throw new ImageEditInputError("Escribe qué quieres generar en el área ampliada.");
         const preserveOriginal = expanding && oneText(form, "preserveOriginal", 5) === "true";
@@ -199,6 +200,12 @@ async function editImage(req: NextRequest) {
         const capability = capabilities.find((item) => item.id === model);
         if (!capability || !isEditorCapability(capability)) throw new ImageEditInputError("El modelo seleccionado ya no está disponible. Actualiza el catálogo y vuelve a intentarlo.");
         const provider = capability.provider;
+        const nanoBanana = provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3;
+        const resolution = nanoBanana ? oneText(form, "resolution", 20) : undefined;
+        const quality = nanoBanana ? undefined : oneText(form, "quality", 20);
+        if (!nanoBanana && (!qualities.some(value => value === quality) || !ratios.some(value => value === aspectRatio))) {
+            throw new ImageEditInputError("Elige opciones de edición válidas.");
+        }
         const managedConnection = await getConnectionForProvider(provider, capability.provider_connection_id).catch(() => undefined);
         const connectionRequired = !["google-ai-studio", "google-vertex", "vercel-ai-gateway"].includes(provider);
         if (connectionRequired && !managedConnection?.credentials.apiKey) throw new ImageEditInputError(`La conexión de ${provider} ya no está disponible.`);
@@ -224,11 +231,12 @@ async function editImage(req: NextRequest) {
         let outpaintPlan = null;
         if (padding) {
             try { outpaintPlan = planOutpaint(source.width, source.height, padding, supportedOpenRouterEditRatios(chosen).filter((ratio) =>
-                OUTPAINT_RATIOS.includes(ratio as OutpaintRatio) && supportsOpenRouterEditOptions(chosen, quality, ratio, 2 + Number(!!reference)))); }
+                OUTPAINT_RATIOS.includes(ratio as OutpaintRatio) && supportsOpenRouterEditOptions(chosen, quality, ratio, 2 + Number(!!reference), resolution))); }
             catch (error) { throw new ImageEditInputError(error instanceof Error ? error.message : "No se puede expandir este tamaño.", 400); }
         }
-        const effectiveAspectRatio = outpaintPlan?.ratio ?? aspectRatio;
-        if (provider === "openrouter" && !supportsOpenRouterEditOptions(chosen, quality, effectiveAspectRatio, 1 + Number(expanding || !!mask || !!comments.length) + Number(!!reference))) {
+        const effectiveAspectRatio = outpaintPlan?.ratio ?? (nanoBanana && aspectRatio === "auto"
+            ? closestEditRatio(supportedOpenRouterEditRatios(chosen), source.width, source.height) : aspectRatio);
+        if (provider === "openrouter" && !supportsOpenRouterEditOptions(chosen, quality, effectiveAspectRatio, 1 + Number(expanding || !!mask || !!comments.length) + Number(!!reference), resolution)) {
             throw new ImageEditInputError("El modelo de OpenRouter no admite estas referencias u opciones. Elige otra configuración.");
         }
         if ((mask || operation === "erase") && !["openrouter", "openai"].includes(provider)) {
@@ -270,7 +278,8 @@ async function editImage(req: NextRequest) {
                 model_id: modelId,
                 prompt: editPrompt,
                 ...(provider === "openai" ? { size: openAiSize } : { aspect_ratio: effectiveAspectRatio }),
-                field_values: { quality, n: 1 },
+                ...(resolution ? { resolution } : {}),
+                field_values: quality ? { quality, n: 1 } : { n: 1 },
             },
             media: { images: imageMedia },
             reuseState: {

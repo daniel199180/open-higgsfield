@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { DEFAULT_OPENROUTER_EDIT_MODEL, isOpenRouterEditModel, OPENROUTER_EDIT_MODELS, availableOpenRouterEditModels, supportsOpenRouterEditOptions, supportedOpenRouterEditRatios } from "../src/lib/openrouter-edit-models";
+import { closestEditRatio, NANO_BANANA_3, DEFAULT_OPENROUTER_EDIT_MODEL, isOpenRouterEditModel, OPENROUTER_EDIT_MODELS, availableOpenRouterEditModels, supportsOpenRouterEditOptions, supportedOpenRouterEditRatios } from "../src/lib/openrouter-edit-models";
 import { calculateOutpaintLayout, planOutpaint } from "../src/lib/image-outpaint";
 import { finishOutpaint, lockOutpaintOriginal, makeOutpaintGuide } from "../src/lib/image-outpaint-server";
 import { editGuideForOpenRouter, ImageEditInputError, maskForImageEdit, normalizeImageEditInput, parseImageEditComments, regionGuideForOpenRouter } from "../src/lib/image-edit-source";
 import { MAX_EDITOR_MODEL_ID_LENGTH } from "../src/lib/image-edit-validation";
 
-test("image editor offers only compatible OpenRouter GPT Image models", () => {
+test("image editor recognizes supported OpenRouter edit models", () => {
     assert.equal(DEFAULT_OPENROUTER_EDIT_MODEL, "openai/gpt-image-2.6-sunburst");
-    assert.deepEqual(OPENROUTER_EDIT_MODELS.map((model) => model.id), ["openai/gpt-image-2.6-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare"]);
+    assert.deepEqual(OPENROUTER_EDIT_MODELS.map((model) => model.id), ["openai/gpt-image-2.6-sunburst", "openai/gpt-image-2.6-flare", "openai/gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare", NANO_BANANA_3]);
     assert.equal(isOpenRouterEditModel("openai/gpt-image-2.6-flare"), true);
     assert.equal(isOpenRouterEditModel("openai/gpt-image-2.5-flare"), true);
     assert.equal(isOpenRouterEditModel("gpt-image-2.5-flare"), false);
@@ -20,6 +20,21 @@ test("image editor offers only compatible OpenRouter GPT Image models", () => {
     assert.equal(supportsOpenRouterEditOptions(compatible, "low", "1:1", 1), false);
     assert.deepEqual(supportedOpenRouterEditRatios(compatible), ["auto", "1:1"]);
     assert.deepEqual(availableOpenRouterEditModels([{ ...compatible, architecture: { input_modalities: ["text"], output_modalities: ["image"] } }]), []);
+});
+
+test("Nano Banana 3 validates resolution, source references and explicit canvas proportions", () => {
+    const model = {
+        id: NANO_BANANA_3,
+        architecture: { input_modalities: ["image", "text"], output_modalities: ["image"] },
+        supported_parameters: { resolution: { values: ["1K", "2K", "4K"] }, input_references: { max: 14 }, aspect_ratio: { values: ["1:1", "4:5", "9:16"] } },
+    };
+    assert.deepEqual(availableOpenRouterEditModels([model]).map(item => item.id), [NANO_BANANA_3]);
+    for (const resolution of ["1K", "2K", "4K"]) assert.ok(supportsOpenRouterEditOptions(model, undefined, "4:5", 3, resolution));
+    assert.equal(closestEditRatio(supportedOpenRouterEditRatios(model), 815, 1000), "4:5");
+    assert.equal(supportsOpenRouterEditOptions(model, undefined, "auto", 1, "2K"), false);
+    assert.equal(supportsOpenRouterEditOptions(model, undefined, "4:5", 15, "2K"), false);
+    assert.equal(supportsOpenRouterEditOptions(model, undefined, "4:5", 1, "8K"), false);
+    assert.equal(supportsOpenRouterEditOptions(model, "high", "4:5", 1, "2K"), false);
 });
 
 test("managed connection model IDs fit the editor request contract", () => {

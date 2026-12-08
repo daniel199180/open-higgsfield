@@ -16,7 +16,7 @@ import { hasReliableLayerLayout, layerFrame } from "@/lib/image-layer-layout";
 
 interface Props { imageUrl?: string; taskId?: string; index?: number; prompt?: string; documentId?: string; onClose: () => void; embedded?: boolean; onRequestImage?: () => void; onOpenDocument?: (id: string) => void; onNewFromOriginal?: () => void; registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void }
 type Tool = "prompt" | "mask" | "erase" | "comments" | "background" | "expand" | "layers" | "text";
-type EditModel = { id: string; label: string; provider?: string; providerModelId?: string; connectionId?: string; aspectRatios?: string[]; supportsExpand?: boolean; supportsMask?: boolean };
+type EditModel = { id: string; label: string; provider?: string; providerModelId?: string; connectionId?: string; aspectRatios?: string[]; resolutions?: string[]; supportsExpand?: boolean; supportsMask?: boolean };
 type Version = { id: string; url: string; label: string; prompt: string; index: number; parentId?: string };
 type LayerTransform = { x: number; y: number; scale: number };
 type TextLayer = { id: string; text: string; x: number; y: number; fontFamily: string; fontSize: number; fontWeight: number; color: string; align: "left" | "center" | "right"; visible: boolean };
@@ -67,6 +67,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     const setInstruction = (value: string) => doc.update(previous => ({ ...previous, instructions: { ...previous.instructions, [tool]: value } }), "Instrucciones");
     const [model, setModel] = useState("");
     const [quality, setQuality] = useState("high");
+    const [preferredResolution, setPreferredResolution] = useState("2K");
     const [aspectRatio, setAspectRatio] = useState("auto");
     const outpaintPadding = state.padding; const setOutpaintPadding = fieldSetter("padding", "Expandir bordes");
     const [preserveOriginal, setPreserveOriginal] = useState(true);
@@ -280,6 +281,10 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     const selectedVersion = visibleHistory.find((item) => item.id === currentTaskId && item.index === currentIndex);
     const activeTool = EDIT_TOOLS.find((item) => item.id === tool) ?? EDIT_TOOLS[0];
     const selectedModel = models.find((item) => item.id === model);
+    const resolutions = selectedModel?.resolutions ?? [];
+    const resolution = resolutions.includes(preferredResolution) ? preferredResolution : resolutions[0];
+    const editRatios = resolution ? (selectedModel?.aspectRatios ?? []).filter(value => value !== "auto") : ["1:1", "3:2", "2:3"];
+    const selectedRatio = editRatios.includes(aspectRatio) ? aspectRatio : "auto";
     const outpaintRatios = selectedModel?.supportsExpand ? (selectedModel.aspectRatios ?? []).filter((ratio): ratio is OutpaintRatio => OUTPAINT_RATIOS.includes(ratio as OutpaintRatio)) : [];
     let outpaintPlan: ReturnType<typeof planOutpaint> | null = null;
     let outpaintError = "";
@@ -292,7 +297,9 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         if (tool !== "expand" || !configured || !model || !outpaintQuoteRatio) return;
         if (selectedModel?.provider !== "openrouter") return;
         const controller = new AbortController();
-        const query = new URLSearchParams({ provider: "openrouter", model: selectedModel.providerModelId ?? model, connectionId: selectedModel.connectionId ?? "", aspectRatio: outpaintQuoteRatio, quality });
+        const query = new URLSearchParams({ provider: "openrouter", model: selectedModel.providerModelId ?? model, connectionId: selectedModel.connectionId ?? "", aspectRatio: outpaintQuoteRatio });
+        if (resolution) query.set("resolution", resolution);
+        else query.set("quality", quality);
         // eslint-disable-next-line react-hooks/set-state-in-effect -- status of the external price request
         setOutpaintPrice("Consultando precio…");
         fetch(`/api/billing/price?${query}`, { cache: "no-store", signal: controller.signal })
@@ -302,7 +309,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                 : "Precio no disponible; la generación puede tener coste."))
             .catch(() => { if (!controller.signal.aborted) setOutpaintPrice("Precio no disponible; la generación puede tener coste."); });
         return () => controller.abort();
-    }, [tool, configured, model, outpaintQuoteRatio, quality, selectedModel?.provider, selectedModel?.providerModelId, selectedModel?.connectionId]);
+    }, [tool, configured, model, outpaintQuoteRatio, quality, resolution, selectedModel?.provider, selectedModel?.providerModelId, selectedModel?.connectionId]);
 
     useEffect(() => {
         activeCardRef.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
@@ -778,7 +785,9 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
             const source = await prepareSource();
             const hasMask = (tool === "mask" || tool === "erase") && painted;
             const body = new FormData();
-            body.set("prompt", instruction.trim()); body.set("model", model); body.set("quality", quality); body.set("aspectRatio", tool === "expand" ? "auto" : aspectRatio);
+            body.set("prompt", instruction.trim()); body.set("model", model); body.set("aspectRatio", tool === "expand" ? "auto" : selectedRatio);
+            if (resolution) body.set("resolution", resolution);
+            else body.set("quality", quality);
             body.set("operation", tool === "expand" ? "expand" : tool === "erase" ? "erase" : "edit");
             if (tool === "expand") { body.set("padding", JSON.stringify(outpaintPadding)); body.set("preserveOriginal", String(preserveOriginal)); }
             body.set("comments", JSON.stringify(tool === "comments" ? comments.map(({ x, y, text }) => ({ x, y, text: text.trim() })) : []));
@@ -801,6 +810,14 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     }
 
     const modelOptions = models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>);
+
+    const outputControl = resolution ? (
+        <label className="block text-xs text-white/70">Resolución<select value={resolution} onChange={event => setPreferredResolution(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white">
+            {resolutions.map(value => <option key={value} value={value}>{value}</option>)}
+        </select></label>
+    ) : (
+        <label className="block text-xs text-white/70">Calidad<select value={quality} onChange={(event) => setQuality(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white"><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
+    );
 
     return <div className={embedded ? "h-[100dvh] overflow-hidden bg-black p-2 pt-16 text-white sm:p-4 sm:pt-16" : "fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black/95 p-2 text-white sm:p-4"} {...(!embedded ? { role: "dialog", "aria-modal": true, "aria-label": "Editar imagen con IA" } : {})}>
         <div className={`mx-auto flex h-full w-full max-w-[1900px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b] shadow-2xl`}>
@@ -891,14 +908,14 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                         <label className="block text-xs text-white/70">¿Qué debe aparecer en la zona nueva?<textarea value={instruction} onChange={(event) => setInstruction(event.target.value)} disabled={busy} maxLength={3000} rows={3} placeholder="Ej. Continúa el paisaje y el cielo hacia la derecha" className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white outline-none focus:border-[#ff4d4d]" /></label>
                         <label className="block text-xs text-white/70">Modelo de imagen<select value={model} onChange={(event) => setModel(event.target.value)} disabled={busy || !models.length} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white disabled:opacity-50">{models.length ? modelOptions : <option value="">Sin modelos compatibles</option>}</select></label>
                         {selectedModel && !selectedModel.supportsExpand && <p className="text-xs text-amber-200/80">Este modelo permite editar la imagen, pero la expansión de bordes está disponible con OpenRouter.</p>}
-                        <label className="block text-xs text-white/70">Calidad<select value={quality} onChange={(event) => setQuality(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white"><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
+                        {outputControl}
                         <button type="button" disabled={busy || uploading || !configured || !model || !outpaintPlan || !instruction.trim()} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white hover:bg-[#a92121] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Expand className="h-4 w-4" />}{busy ? "Expandiendo imagen…" : "Generar expansión"}</button>
                         <p className="text-xs text-white/55">{outpaintPrice}</p><p className="text-xs text-white/45">Es una estimación de salida, no el coste total. La expansión usa OpenRouter; la imagen anterior no se reemplaza.</p>
                     </div> : <div className="mt-6 space-y-5">
                         {(tool === "mask" || tool === "erase") && <section className="rounded-xl border border-white/10 p-3"><p className="text-xs text-white/60">{tool === "erase" ? "Pinta el objeto a borrar. La IA reconstruirá el fondo." : "Pinta la zona que quieres modificar."}</p><div className="mt-3 flex items-center gap-3"><label htmlFor="edit-brush" className="text-xs text-white/70">Pincel</label><input id="edit-brush" type="range" min="1" max="15" value={brush} onChange={(event) => setBrush(Number(event.target.value))} className="min-w-0 flex-1 accent-[#ff4d4d]" /><button type="button" onClick={() => resetMask()} title="Limpiar zona pintada" aria-label="Limpiar zona pintada" className="rounded-lg p-2 text-white/70 hover:bg-white/10"><X className="h-4 w-4" /></button></div></section>}
                         {tool === "comments" && <section className="rounded-xl border border-white/10 p-3"><p className="text-xs text-white/60">Haz clic en hasta ocho puntos de la imagen y describe cada cambio. Se enviarán juntos.</p><div className="mt-3 space-y-3">{comments.map((item, position) => <div key={item.id} className={`rounded-lg border p-2 ${selectedComment === item.id ? "border-[#ff4d4d]/60" : "border-white/10"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold">Punto {position + 1}</span><button type="button" onClick={() => setComments((current) => current.filter((comment) => comment.id !== item.id))} className="text-xs text-white/50 hover:text-red-300">Quitar</button></div><textarea value={item.text} maxLength={400} rows={2} onFocus={() => setSelectedComment(item.id)} onChange={(event) => setComments((current) => current.map((comment) => comment.id === item.id ? { ...comment, text: event.target.value } : comment))} placeholder="Ej. Cambia solo el color de este producto" className="w-full rounded-lg border border-white/15 bg-[#191919] p-2 text-xs outline-none focus:border-[#ff4d4d]" /></div>)}{!comments.length && <p className="text-xs text-white/40">Aún no hay puntos marcados.</p>}</div></section>}
                         <label htmlFor="edit-instruction" className="block text-xs font-semibold text-white/70">{tool === "comments" ? "Instrucción general (opcional)" : tool === "erase" ? "Indicaciones adicionales (opcional)" : "¿Qué quieres cambiar?"}<textarea id="edit-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} disabled={busy} maxLength={3000} rows={4} placeholder={tool === "erase" ? "Ej. Reconstruye la pared detrás del objeto" : "Describe el resultado que quieres obtener"} className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white outline-none focus:border-[#ff4d4d] disabled:opacity-50" /></label>
-                        <div className="border-t border-white/10 pt-4"><label className="block text-xs text-white/70">Modelo de imagen<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length || busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white disabled:opacity-50">{models.length ? modelOptions : <option value="">Sin modelos compatibles</option>}</select></label><div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs text-white/70">Calidad<select value={quality} onChange={(event) => setQuality(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-2.5 text-sm text-white"><option value="medium">Media</option><option value="high">Alta</option><option value="low">Baja</option></select></label><label className="text-xs text-white/70">Formato<select value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-2.5 text-sm text-white"><option value="auto">Automático</option><option value="1:1">1:1</option><option value="3:2">3:2</option><option value="2:3">2:3</option></select></label></div></div>
+                        <div className="border-t border-white/10 pt-4"><label className="block text-xs text-white/70">Modelo de imagen<select value={model} onChange={(event) => setModel(event.target.value)} disabled={!models.length || busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white disabled:opacity-50">{models.length ? modelOptions : <option value="">Sin modelos compatibles</option>}</select></label><div className="mt-3 grid grid-cols-2 gap-2">{outputControl}<label className="text-xs text-white/70">Formato<select value={selectedRatio} onChange={(event) => setAspectRatio(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-2.5 text-sm text-white"><option value="auto">{resolution ? "Más cercano al original" : "Automático"}</option>{editRatios.map(value => <option key={value} value={value}>{value}</option>)}</select></label></div></div>
                         {!onRequestImage && <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 p-3 text-xs text-white/70 hover:bg-white/5"><ImagePlus className="h-4 w-4" />{uploading ? "Subiendo…" : "Usar otra imagen desde mi equipo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" disabled={uploading || busy} onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}
                         <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 p-3 text-xs text-white/70 hover:bg-white/5"><ImagePlus className="h-4 w-4" />{reference ? reference.name : "Añadir imagen de referencia"}<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" disabled={busy} onChange={(event) => setReference(event.target.files?.[0] ?? null)} /></label>{referenceUrl && <div className="flex items-center gap-2"><img src={referenceUrl} alt="Referencia" className="h-12 w-12 rounded object-cover" /><button type="button" onClick={() => setReference(null)} className="text-xs text-white/60">Quitar referencia</button></div>}
                         <button type="button" disabled={busy || uploading || !configured || !models.length} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white hover:bg-[#a92121] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{busy ? "Procesando imagen…" : "Generar nueva versión"}</button><p className="text-xs text-white/45">La edición consume créditos del proveedor seleccionado. La original no se reemplaza.</p>

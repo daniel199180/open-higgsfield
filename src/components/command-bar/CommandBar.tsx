@@ -11,7 +11,7 @@ import { z } from "zod";
 import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
 import { IMAGE_CAPABILITIES } from "@/models/capabilities/image";
 import type { ImageModelCapability } from "@/models/capabilities/image";
-import { getEditVariant, getImageAspectRatios, requiresImageAspectRatio } from "@/models/capabilities/image-helpers";
+import { getEditVariant, getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
 import { getVideoOverrides, getDurations, getAspectRatios, getResolutionVariants, hasAttachments as videoHasAttachments } from "@/models/capabilities/video-helpers";
 import type { AttachmentRole } from "@/models/capabilities/video-helpers";
 import type { MediaSlotCapability } from "@/models/capabilities/types";
@@ -529,6 +529,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     }, [mode, imageModelId, handleImageModelChange]);
 
     // Count extra controls for image mode
+    const generationFields = withImageQuality(imageModel, imageFieldValues);
     const imageControlCount = (imageModel.custom_fields ?? []).filter(
         (f) => !(f.type === "checkbox" && f.id.includes("prompt"))
             && !(f.id.toLowerCase().includes("width") || f.id.toLowerCase().includes("height"))
@@ -748,7 +749,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 if (imageModel.media_slots.some(slot => slot.required)) throw new Error("Este modelo necesita una imagen inicial obligatoria. Elige otro modelo de imagen para el carrusel.");
                 const response = await fetch("/api/social/carousels", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: imageFieldValues, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: locale.startsWith("pt") ? "Português (Brasil)" : locale.startsWith("en") ? "English" : "Español", autoStory: true }),
+                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: generationFields, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: locale.startsWith("pt") ? "Português (Brasil)" : locale.startsWith("en") ? "English" : "Español", autoStory: true }),
                 });
                 const result = await response.json().catch(() => ({})) as { project?: SocialProject; error?: string };
                 if (!response.ok || !result.project) throw new Error(result.error || "No se pudo crear el carrusel.");
@@ -795,7 +796,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 }
 
                 const ratioField = imageModel.custom_fields?.find(field => field.id === "aspect_ratio" && field.type === "select");
-                const baseFieldValues = { ...imageFieldValues };
+                const baseFieldValues = { ...generationFields };
                 if (hasVariants && imageModel.custom_fields?.some(field => field.id === "n")) baseFieldValues.n = 1;
                 const makeVariantPrompt = (label: string) => [
                     data.prompt,
@@ -1266,7 +1267,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                 </>
                             )}
                         </div>
-                        {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={sizeAspect || String(imageFieldValues.aspect_ratio || "")} quality={String(imageFieldValues.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
+                        {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={sizeAspect || String(imageFieldValues.aspect_ratio || "")} quality={String(generationFields.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
                     </div>{/* end content wrapper */}
 
                     {/* Generate button — flex end, large red */}

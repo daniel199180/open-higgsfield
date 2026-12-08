@@ -63,3 +63,10 @@ export function getImageAspectRatios(caps: ImageModelCapability): [string, strin
 export function requiresImageAspectRatio(caps: ImageModelCapability): boolean {
     return getImageAspectRatios(caps).length > 0;
 }
+
+/** Include the GPT quality shown in the controls even before the first click. */
+export function withImageQuality(caps: ImageModelCapability, values: Record<string, unknown>): Record<string, unknown> {
+    if (!/(?:^|\/)gpt-image-/i.test(caps.provider_model_id ?? "") || values.quality != null) return values;
+    const field = caps.custom_fields?.find(field => field.id === "quality" && field.type === "select");
+    return typeof field?.default === "string" ? { ...values, quality: field.default } : values;
+}

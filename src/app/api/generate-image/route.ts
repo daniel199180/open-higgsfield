@@ -3,7 +3,7 @@ import { generationEndpoint } from "@/lib/generation-request";
 import { normalizeImageReference } from "@/lib/media-upload";
 import { NextRequest, NextResponse } from "next/server";
 import { getImageAdapter } from "@/models/adapters/image";
-import { getImageAspectRatios, requiresImageAspectRatio } from "@/models/capabilities/image-helpers";
+import { getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
 import { findCapability } from "@/providers/catalog";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import { saveInputLocally } from "@/lib/upload";
@@ -101,6 +101,8 @@ async function generate(req: NextRequest) {
     // competing variants of one page and break the cover-reference chain.
     fieldValues.n = 1;
   }
+
+  fieldValues = withImageQuality(imageCaps, fieldValues);
 
   const requestedAspect = String(form.get("size_aspect") ?? "").trim();
   const supportedAspects = getImageAspectRatios(imageCaps).map(([value]) => value);

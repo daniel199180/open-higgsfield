@@ -50,6 +50,21 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
         if (result.status === "COMPLETED") assert.equal(Buffer.from(result.assets[0].data!).toString(), "test-image");
         assert.equal(mock.mock.callCount(), 1);
     });
+    await t.test("generator sends the displayed GPT quality, including an untouched default", async (t) => {
+        const { withImageQuality } = await import("../src/models/capabilities/image-helpers");
+        const model = { ...request.capabilities, provider_model_id: "openai/gpt-image-2.6-sunburst", has_edit_variant: false,
+            custom_fields: [{ id: "quality", label: "Quality", type: "select" as const, default: "auto", options: ["auto", "high", "max"] }] };
+        const sent: string[] = [];
+        t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
+            sent.push(JSON.parse(String(options.body)).quality);
+            return Response.json({ data: [{ b64_json: "dGVzdA==" }] });
+        });
+        for (const fields of [{}, { quality: "high" }, { quality: "max" }]) {
+            await provider.submit({ ...request, providerModelId: model.provider_model_id,
+                params: { ...request.params, field_values: withImageQuality(model, fields) } });
+        }
+        assert.deepEqual(sent, ["auto", "high", "max"]);
+    });
     await t.test("passes GPT Image 2.6 controls through the unified image API", async (t) => {
         const mock = t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
             const payload = JSON.parse(options.body as string);

@@ -7,19 +7,21 @@ import type { BrandSystem } from "@/social/types";
 import { angleFormatOptions, angleFormats, angleFormatKey, angleGenerationCount, rasterAngleModel } from "@/workflows/sales-angles";
 import { MAX_GENERATIONS, statusLabels, type AngleFormat, type NodeRun, type SalesAngle } from "@/workflows/types";
 import { GenerationPrice } from "@/components/studio/GenerationPrice";
+import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 type Props = {
     angles: SalesAngle[];
     models: ModelCapabilities[];
     brands: BrandSystem[];
     state?: NodeRun;
+    hiddenAssetIds?: string[];
     disabled: boolean;
     busy: boolean;
     onChange: (angles: SalesAngle[]) => void;
     onAction: (action: "resume" | "retry") => void;
 };
 
-export function SalesAnglesEditor({ angles, models, brands, state, disabled, busy, onChange, onAction }: Props) {
+export function SalesAnglesEditor({ angles, models, brands, state, hiddenAssetIds, disabled, busy, onChange, onAction }: Props) {
     const [priceId, setPriceId] = useState<string | null>(null);
     const requestCount = angles.reduce((total, angle) => total + angleGenerationCount(angle), 0);
     const update = (id: string, patch: Partial<SalesAngle>) => onChange(angles.map(angle => angle.id === id ? { ...angle, ...patch } : angle));
@@ -71,8 +73,8 @@ export function SalesAnglesEditor({ angles, models, brands, state, disabled, bus
                 {result?.error && <p className="wf-warning">{result.error}</p>}
                 {result?.formats ? selectedFormats.map(format => {
                     const formatState = result.formats?.[angleFormatKey(format)];
-                    return <div className="wf-format-result" key={angleFormatKey(format)}><strong>{format.format}</strong><span className={`wf-status wf-status-${formatState?.status ?? "pending"}`}>{statusLabels[formatState?.status ?? "pending"]}</span>{formatState?.error && <p className="wf-warning">{formatState.error}</p>}{formatState?.value?.assetIds?.map(id => <div className="wf-result" key={id}><img src={`/api/workflows/assets/${id}`} alt={`Ángulo ${index + 1} en ${format.format}`} /><a className="wf-button" href={`/api/workflows/assets/${id}?download=1`}><Download size={14} />Descargar {format.format}</a></div>)}</div>;
-                }) : result?.value?.assetIds?.map(id => <div className="wf-result" key={id}><img src={`/api/workflows/assets/${id}`} alt={`Resultado de ángulo ${index + 1}`} /><a className="wf-button" href={`/api/workflows/assets/${id}?download=1`}><Download size={14} />Descargar</a></div>)}
+                    return <div className="wf-format-result" key={angleFormatKey(format)}><strong>{format.format}</strong><span className={`wf-status wf-status-${formatState?.status ?? "pending"}`}>{statusLabels[formatState?.status ?? "pending"]}</span>{formatState?.error && <p className="wf-warning">{formatState.error}</p>}{formatState?.value?.assetIds?.map(id => <HiddenMedia key={id} hidden={hiddenAssetIds?.includes(id)}><div className="wf-result"><img src={`/api/workflows/assets/${id}`} alt={`Ángulo ${index + 1} en ${format.format}`} /><a className="wf-button" href={`/api/workflows/assets/${id}?download=1`}><Download size={14} />Descargar {format.format}</a></div></HiddenMedia>)}</div>;
+                }) : result?.value?.assetIds?.map(id => <HiddenMedia key={id} hidden={hiddenAssetIds?.includes(id)}><div className="wf-result"><img src={`/api/workflows/assets/${id}`} alt={`Resultado de ángulo ${index + 1}`} /><a className="wf-button" href={`/api/workflows/assets/${id}?download=1`}><Download size={14} />Descargar</a></div></HiddenMedia>)}
             </div>;
         })}
         {!disabled && <button type="button" className="wf-button" disabled={requestCount >= MAX_GENERATIONS} onClick={add}><Plus size={15} />Añadir ángulo</button>}

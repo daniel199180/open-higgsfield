@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
 import { getImageTasks, initStore } from "@/lib/task-store";
 import { workflowStore } from "@/workflows/store";
-import type { Asset } from "@/workflows/types";
+import type { Asset, WorkflowRun } from "@/workflows/types";
+import { hiddenWorkflowAssetIds } from "@/workflows/hidden-assets";
 import { saveAsset } from "@/workflows/assets";
 
 export const runtime = "nodejs";
@@ -15,6 +16,7 @@ export interface GalleryImage {
     createdAt: number;
     source: "generation" | "upload" | "asset";
     taskId?: string;
+    hiddenByDefault?: boolean;
 }
 
 export async function GET(req: NextRequest) {
@@ -25,19 +27,21 @@ export async function GET(req: NextRequest) {
         for (const task of getImageTasks()) {
             if (task.status !== "COMPLETED" || task.reuse_state?.editor_internal) continue;
             const urls = task.result_urls ?? [];
-            urls.forEach((url, index) => images.push({
+            urls.forEach((url, index) => { if (!url) return; images.push({
                 id: `task:${task.task_id}:${index}`,
                 url: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`,
                 title: task.prompt || "Imagen generada",
                 createdAt: Date.parse(task.created_at) || 0,
                 source: "generation",
                 taskId: task.task_id,
-            }));
+                hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+            }); });
         }
         const assets = await workflowStore().list<Asset>("asset:");
+        const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"));
         for (const asset of assets) {
             if (asset.kind !== "image") continue;
-            images.push({ id: `asset:${asset.id}`, url: `/api/workflows/assets/${asset.id}`, title: "Imagen guardada", createdAt: asset.createdAt, source: "asset" });
+            images.push({ id: `asset:${asset.id}`, url: `/api/workflows/assets/${asset.id}`, title: "Imagen guardada", createdAt: asset.createdAt, source: "asset", hiddenByDefault: hiddenAssets.has(asset.id) });
         }
         images.sort((a, b) => b.createdAt - a.createdAt);
         return NextResponse.json({ images }, { headers: { "Cache-Control": "private, no-store" } });

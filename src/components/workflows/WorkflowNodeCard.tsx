@@ -7,8 +7,9 @@ import { outputKind, statusLabels, type WorkflowNode, type NodeRun } from "@/wor
 import { kindLabels } from "@/workflows/templates";
 import { nodeIcons } from "./node-icons";
 import { angleFormats } from "@/workflows/sales-angles";
+import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
-export type CanvasNode = Node<{ node: WorkflowNode; capability?: ModelCapabilities; state?: NodeRun; now: number }, "workflow">;
+export type CanvasNode = Node<{ node: WorkflowNode; capability?: ModelCapabilities; state?: NodeRun; now: number; hiddenAssetIds?: string[] }, "workflow">;
 export function WorkflowNodeCard({ data, selected }: NodeProps<CanvasNode>) {
     const { node, capability, state, now } = data;
     const Icon = nodeIcons[node.kind];
@@ -24,7 +25,7 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<CanvasNode>) {
             <span>{index + 1}. {angle.text || "Nuevo ángulo"}</span><small>{angleFormats(angle).filter(format => !!format.format).length} {angleFormats(angle).filter(format => !!format.format).length === 1 ? "formato" : "formatos"} · {state?.angles?.[angle.id] ? statusLabels[state.angles[angle.id].status] : "pendiente"}</small>
             <Handle type="source" position={Position.Right} id={`angle:${angle.id}`} style={{ top: 113 + index * 32, background: "#ff4d4d" }} />
         </div>)}</div>}
-        {preview && (outputKind(node) === "audio" ? <audio className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="none" /> : outputKind(node) === "video" ? <video className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="metadata" /> : <img className="wf-preview" src={`/api/workflows/assets/${preview}`} alt="Resultado del bloque" />)}
+        {preview && <HiddenMedia hidden={data.hiddenAssetIds?.includes(preview)} className="nodrag">{outputKind(node) === "audio" ? <audio className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="none" /> : outputKind(node) === "video" ? <video className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="metadata" /> : <img className="wf-preview" src={`/api/workflows/assets/${preview}`} alt="Resultado del bloque" />}</HiddenMedia>}
         {node.kind === "asset" && !preview && <div className="wf-placeholder"><Upload size={22} /><span>Elige una imagen de la galería o súbela</span></div>}
         {node.kind === "approval" && !state && <p className="wf-node-text">El flujo esperará tu aprobación.</p>}
         {node.kind === "manualTrigger" && !state && <p className="wf-node-text">Se activa al pulsar Ejecutar. No inicia automáticamente.</p>}

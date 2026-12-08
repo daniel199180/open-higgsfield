@@ -4,6 +4,9 @@ import { getTask, initStore } from "@/lib/task-store";
 import path from "path";
 import fs from "fs";
 import mime from "mime-types";
+import { Readable } from "node:stream";
+import { createHash } from "node:crypto";
+import { imagePreview } from "@/lib/image-preview";
 
 export async function GET(
   req: NextRequest,
@@ -47,10 +50,17 @@ export async function GET(
       }
       const imagePath = paths[idx];
       if (imagePath && fs.existsSync(imagePath)) {
-        const buf = fs.readFileSync(imagePath);
+        if (req.nextUrl.searchParams.get("preview") === "1") {
+          try {
+            const stat = await fs.promises.stat(imagePath);
+            const buf = await imagePreview(`${imagePath}:${stat.mtimeMs}:${stat.size}`, () => fs.promises.readFile(imagePath));
+            return new NextResponse(new Uint8Array(buf), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'; sandbox" } });
+          } catch { return NextResponse.json({ error: "Preview unavailable" }, { status: 500 }); }
+        }
         const mimeType = mime.lookup(imagePath) || "image/png";
         const filename = path.basename(imagePath);
-        return new NextResponse(buf, {
+        const stream = Readable.toWeb(fs.createReadStream(imagePath)) as ReadableStream<Uint8Array>;
+        return new NextResponse(stream, {
           headers: {
             "Content-Type": mimeType,
             "Content-Disposition": `inline; filename="${filename}"`,
@@ -58,6 +68,15 @@ export async function GET(
         "Content-Security-Policy": "default-src 'none'; sandbox",
           },
         });
+      }
+      if (req.nextUrl.searchParams.get("preview") === "1" && urls[idx]?.startsWith("data:image/")) {
+        try {
+          const match = /^data:image\/(?:png|jpeg|webp|gif);base64,([\s\S]+)$/.exec(urls[idx]);
+          if (!match) return NextResponse.json({ error: "Preview unavailable" }, { status: 404 });
+          const key = createHash("sha256").update(urls[idx]).digest("hex");
+          const buf = await imagePreview(key, async () => Buffer.from(match[1], "base64"));
+          return new NextResponse(new Uint8Array(buf), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'; sandbox" } });
+        } catch { return NextResponse.json({ error: "Preview unavailable" }, { status: 500 }); }
       }
       return dataUrlResponse(urls[idx] ?? "", false)
         ?? NextResponse.json({ error: "File not found" }, { status: 404 });
@@ -68,10 +87,9 @@ export async function GET(
       if (!fs.existsSync(paths[0])) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
-      const buf = fs.readFileSync(paths[0]);
       const mimeType = mime.lookup(paths[0]) || "image/png";
       const filename = path.basename(paths[0]);
-      return new NextResponse(buf, {
+      return new NextResponse(Readable.toWeb(fs.createReadStream(paths[0])) as ReadableStream<Uint8Array>, {
         headers: {
           "Content-Type": mimeType,
           "Content-Disposition": `attachment; filename="${filename}"`,
@@ -129,9 +147,8 @@ export async function GET(
     });
   }
 
-  const buf = fs.readFileSync(videoPath);
   const disposition = inline ? "inline" : `attachment; filename="video_${taskId}${path.extname(videoPath) || ".mp4"}"`;
-  return new NextResponse(buf, {
+  return new NextResponse(Readable.toWeb(fs.createReadStream(videoPath)) as ReadableStream<Uint8Array>, {
     headers: {
       "Content-Type": videoMime,
       "Content-Disposition": disposition,

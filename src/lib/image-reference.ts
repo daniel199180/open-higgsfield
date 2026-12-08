@@ -4,6 +4,7 @@ import type { ProviderId } from "@/providers/types";
 /** Only models with documented data-URI reference support are listed here. */
 export function acceptsInlineImageReference(provider: string | undefined, providerModelId?: string): boolean {
     return provider === "openrouter" || provider === "openai" || provider === "google-ai-studio" || provider === "google-vertex" || provider === "vercel-ai-gateway" ||
+        provider === "openuncensored" ||
         (provider === "apimart" && /^(?:doubao-)?seedream-5-0-pro$|^qwen-image-3\.0(?:-pro)?$/i.test(providerModelId ?? ""));
 }
 

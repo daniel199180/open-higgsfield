@@ -14,12 +14,13 @@ interface LightboxProps {
   prompt?: string;
   mediaType?: "image" | "video";
   sourceTaskId?: string;
+  sourceIndex?: number;
   onClose: () => void;
   onNext: () => void;
   onPrev: () => void;
 }
 
-export function Lightbox({ images, index, modelId, prompt, mediaType = "image", sourceTaskId, onClose, onNext, onPrev }: LightboxProps) {
+export function Lightbox({ images, index, modelId, prompt, mediaType = "image", sourceTaskId, sourceIndex, onClose, onNext, onPrev }: LightboxProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -36,6 +37,7 @@ export function Lightbox({ images, index, modelId, prompt, mediaType = "image", 
   }, [onClose, onNext, onPrev, editing]);
 
   const isVideo = mediaType === "video";
+  const originalIndex = sourceIndex ?? index;
 
   if (!isVideo) return <>
     <AnimatePresence>
@@ -67,19 +69,19 @@ export function Lightbox({ images, index, modelId, prompt, mediaType = "image", 
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#121212] px-5 py-3">
               <p className="text-sm font-bold text-white">Detalles de la imagen</p>
               <div className="flex items-center gap-1">
-                <a href={sourceTaskId ? `/api/download/${encodeURIComponent(sourceTaskId)}?index=${index}` : images[index]} download aria-label="Descargar imagen" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><Download className="h-4 w-4" /></a>
+                <a href={sourceTaskId ? `/api/download/${encodeURIComponent(sourceTaskId)}?index=${originalIndex}` : images[index]} download aria-label="Descargar imagen" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><Download className="h-4 w-4" /></a>
                 <button type="button" aria-label="Cerrar vista" onClick={onClose} className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
               </div>
             </div>
             <div className="p-5">
               {sourceTaskId && <button type="button" onClick={() => setEditing(true)} className="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white hover:bg-[#a92121]"><Sparkles className="h-4 w-4" />Editar con IA</button>}
-              {sourceTaskId ? <ImageResizePanel key={`${sourceTaskId}:${index}`} sourceTaskId={sourceTaskId} sourceIndex={index} sourceModelId={modelId} prompt={prompt} /> : <p className="text-sm text-white/60">No se encontraron los datos de esta imagen.</p>}
+              {sourceTaskId ? <ImageResizePanel key={`${sourceTaskId}:${originalIndex}`} sourceTaskId={sourceTaskId} sourceIndex={originalIndex} sourceModelId={modelId} prompt={prompt} /> : <p className="text-sm text-white/60">No se encontraron los datos de esta imagen.</p>}
             </div>
           </aside>
         </div>
       </motion.div>
     </AnimatePresence>
-    {editing && <ImageEditor imageUrl={images[index]} taskId={sourceTaskId} index={index} prompt={prompt} onClose={() => setEditing(false)} />}
+    {editing && <ImageEditor imageUrl={images[index]} taskId={sourceTaskId} index={originalIndex} prompt={prompt} onClose={() => setEditing(false)} />}
   </>;
 
   return (

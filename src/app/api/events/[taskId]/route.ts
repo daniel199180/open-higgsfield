@@ -37,7 +37,8 @@ export async function GET(
 
         const events = current.events ?? [];
         while (sent < events.length) {
-          const evt = events[sent];
+          const original = events[sent];
+          const evt = original.result_urls ? { ...original, result_urls: original.result_urls.map((url, index) => url && url.startsWith("data:image/") ? `/api/download/${encodeURIComponent(taskId)}?index=${index}` : url) } : original;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(evt)}\n\n`));
           sent++;
           const done = ["completed", "failed", "timeout", "error"].includes(evt.type);

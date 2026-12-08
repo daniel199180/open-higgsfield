@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
         const id = req.nextUrl.searchParams.get("id");
         if (id) return NextResponse.json({ document: await workflowStore().read<EditorDocument>(`editor:${identifier.parse(id)}`) ?? null }, { headers });
         const documents = await workflowStore().list<EditorDocument>("editor:");
-        return NextResponse.json({ documents: documents.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ history, ...doc }) => ({ ...doc, versions: history.entries.length, previewTaskId: currentEditorSnapshot(history).taskId, previewIndex: currentEditorSnapshot(history).index })) }, { headers });
+        await initStore();
+        return NextResponse.json({ documents: documents.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ history, ...doc }) => { const source = getTask(doc.sourceTaskId); return { ...doc, versions: history.entries.length, previewTaskId: currentEditorSnapshot(history).taskId, previewIndex: currentEditorSnapshot(history).index, hiddenByDefault: source?.provider_id === "openuncensored" || Boolean(source?.model_id.startsWith("openuncensored:")) }; }) }, { headers });
     } catch (error) { return error instanceof z.ZodError ? NextResponse.json({ error: "Documento inválido." }, { status: 400, headers }) : securityError(error); }
 }
 export async function PUT(req: NextRequest) {

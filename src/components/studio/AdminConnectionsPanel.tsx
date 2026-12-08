@@ -16,7 +16,7 @@ const providerHints: Record<Provider, string> = {
     "api-market": "Productos MCP suscritos",
     apimart: "Modelos visuales unificados",
     deepseek: "Chat, razonamiento y búsqueda web",
-    openuncensored: "Chat con catálogo dinámico de modelos",
+    openuncensored: "Chat, imagen y video con catálogo dinámico de modelos",
 };
 const empty = { provider: "openrouter" as Provider, name: "", apiKey: "", workspace: "", slug: "", mediaType: "image", toolName: "", statusToolName: "", enabled: true, isDefault: true };
 

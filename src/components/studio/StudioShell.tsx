@@ -64,14 +64,24 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
     } catch { setAuthenticated(false); }
   }, []);
   const [, setCatalogVersion] = useState(0);
+  const catalogRequest = useRef(0);
+  const cancelCatalog = useCallback(() => { catalogRequest.current++; }, []);
 
   const loadCatalog = useCallback(async () => {
-    const [images, videos] = await Promise.all([
-      fetch("/api/catalog?mediaType=image", { cache: "no-store" }).then((response) => response.json()).catch(() => ({ models: [] })),
-      fetch("/api/catalog?mediaType=video", { cache: "no-store" }).then((response) => response.json()).catch(() => ({ models: [] })),
-    ]);
-    mergeRuntimeCatalog([...(images.models ?? []), ...(videos.models ?? [])]);
-    setCatalogVersion((version) => version + 1);
+    const requestId = ++catalogRequest.current;
+    const collected = new Map<string, import("@/models/capabilities/types").ModelCapabilities[]>();
+    const providers = ["openrouter", "higgsfield", "api-market", "apimart", "openuncensored"];
+    await Promise.all(providers.flatMap(provider => ["image", "video"].map(async mediaType => {
+      try {
+        const response = await fetch(`/api/catalog?mediaType=${mediaType}&provider=${provider}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (requestId !== catalogRequest.current || !Array.isArray(data.models)) return;
+        collected.set(`${provider}:${mediaType}`, data.models);
+        mergeRuntimeCatalog([...collected.values()].flat());
+        setCatalogVersion((version) => version + 1);
+      } catch { /* A provider failure must not block other catalogs. */ }
+    })));
   }, []);
 
   useEffect(() => {
@@ -135,8 +145,8 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
     const refresh = () => { if (!cancelled) void loadCatalog(); };
     const timer = window.setTimeout(() => { void loadCatalog(); }, 0);
     window.addEventListener("open-higgsfield:connections-updated", refresh);
-    return () => { cancelled = true; window.clearTimeout(timer); window.removeEventListener("open-higgsfield:connections-updated", refresh); };
-  }, [loadCatalog, authenticated]);
+    return () => { cancelled = true; cancelCatalog(); window.clearTimeout(timer); window.removeEventListener("open-higgsfield:connections-updated", refresh); };
+  }, [loadCatalog, cancelCatalog, authenticated]);
 
   if (!authenticated) return <main className="grid min-h-screen place-items-center bg-black p-4 text-white"><AdminAccess initialConfigured={adminConfigured} onReady={() => setAuthenticated(true)} /></main>;
 

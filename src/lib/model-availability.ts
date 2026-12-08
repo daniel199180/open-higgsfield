@@ -10,6 +10,7 @@ const providerNames: Record<NonNullable<ModelCapabilities["provider"]>, string> 
     higgsfield: "Higgsfield",
     "api-market": "API.market",
     apimart: "APIMart",
+    openuncensored: "OpenUncensored",
 };
 
 /** Runtime catalog entries are created only from enabled provider connections. */

@@ -10,6 +10,7 @@ import type { WorkflowRun, Asset, NodeRun } from "@/workflows/types";
 import { workflowStore } from "@/workflows/store";
 import { WorkflowError } from "@/workflows/types";
 import { isLayerTask } from "@/lib/image-layer-task";
+import { hiddenWorkflowAssetIds } from "@/workflows/hidden-assets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,13 +42,14 @@ function buildLibraryItems(
     for (const task of images) {
         if (isLayerTask(task) || task.reuse_state?.editor_internal || carouselTasks.has(task.task_id)) continue;
         const count = Math.max(task.result_paths?.length ?? 0, task.result_urls?.length ?? 0);
-        for (let index = 0; index < Math.max(1, count); index++) all.push({
+        for (let index = 0; index < Math.max(1, count); index++) { if (count && !task.result_paths?.[index] && !task.result_urls?.[index]) continue; all.push({
             kind: "image", id: task.task_id, companyId: task.company_id,
             title: task.prompt || "Imagen sin descripción", detail: task.model_id,
             date: Date.parse(task.created_at) || 0, status: task.status,
-            preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}` : undefined,
+            preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&preview=1` : undefined,
+            hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
             href: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}` : undefined,
-        });
+        }); }
     }
 
     for (const task of videos) all.push({
@@ -55,6 +57,7 @@ function buildLibraryItems(
         title: task.prompt || "Video sin descripción", detail: task.model_id,
         date: Date.parse(task.created_at) || 0, status: task.status,
         preview: task.video_path ? `/api/download/${encodeURIComponent(task.task_id)}?inline=1` : task.video_urls?.[0],
+        hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
         href: task.video_path ? `/api/download/${encodeURIComponent(task.task_id)}` : task.video_urls?.[0],
     });
 
@@ -65,7 +68,8 @@ function buildLibraryItems(
             title: project.name, detail: project.brief,
             searchText: project.slides?.map(slide => `${slide.title} ${slide.body} ${slide.visualPrompt}`).join(" "),
             date: project.createdAt, status: project.status,
-            preview: taskId ? `/api/download/${encodeURIComponent(taskId)}?index=0` : undefined,
+            preview: taskId ? `/api/download/${encodeURIComponent(taskId)}?index=0&preview=1` : undefined,
+            hiddenByDefault: taskId ? imageById.get(taskId)?.provider_id === "openuncensored" || Boolean(imageById.get(taskId)?.model_id.startsWith("openuncensored:")) : false,
             href: `/api/social/carousels/${encodeURIComponent(project.id)}/export?format=zip`,
             carouselId: project.id,
         });
@@ -85,6 +89,7 @@ function buildLibraryItems(
     });
 
     const assetById = new Map(assets.map(asset => [asset.id, asset]));
+    const hiddenAssets = hiddenWorkflowAssetIds(runs);
     for (const run of runs) {
         const assetId = [...new Set(Object.values(run.nodes).flatMap(outputAssets))]
             .find(id => ["image", "video"].includes(assetById.get(id)?.kind ?? ""));
@@ -93,6 +98,7 @@ function buildLibraryItems(
             kind: "workflow", id: run.id, companyId: run.companyId, title: run.name,
             detail: "Ejecución de workflow", date: run.createdAt, status: run.status,
             preview: assetId ? `/api/workflows/assets/${assetId}` : undefined,
+            hiddenByDefault: assetId ? hiddenAssets.has(assetId) : false,
             href: assetId ? `/api/workflows/assets/${assetId}?download=1` : undefined,
             videoPreview: asset?.kind === "video", workflowId: run.workflowId, runId: run.id,
         });

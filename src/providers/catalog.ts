@@ -6,8 +6,37 @@ import { listApiMarketTools } from "@/providers/api-market-client";
 import { providerFetch } from "./secure-fetch";
 import { isCarouselProviderModel } from "@/social/carousel-models";
 import type { ProviderId } from "./types";
+import { createHash } from "node:crypto";
 
 type MediaType = "image" | "video";
+
+type CatalogCacheEntry = { value?: ModelCapabilities[]; expires: number; staleUntil: number; pending?: Promise<ModelCapabilities[]> };
+const catalogGlobal = globalThis as typeof globalThis & { __providerCatalogCache?: Map<string, CatalogCacheEntry> };
+const catalogCache = catalogGlobal.__providerCatalogCache ??= new Map<string, CatalogCacheEntry>();
+const CATALOG_TTL = 60_000;
+const CATALOG_STALE_TTL = 10 * 60_000;
+
+async function cachedCatalog(connection: ProviderConnection, mediaType: MediaType, load: () => Promise<ModelCapabilities[]>): Promise<ModelCapabilities[]> {
+    // A digest prevents credentials from being retained in the cache key and changes whenever a connection is edited.
+    const signature = createHash("sha256").update(JSON.stringify([connection.id, connection.provider, connection.config, connection.credentials, mediaType])).digest("hex");
+    const now = Date.now();
+    let entry = catalogCache.get(signature);
+    if (entry?.value && now < entry.expires) return entry.value;
+    if (!entry) {
+        if (catalogCache.size >= 256) catalogCache.delete(catalogCache.keys().next().value!);
+        entry = { expires: 0, staleUntil: 0 };
+        catalogCache.set(signature, entry);
+    }
+    const current = entry;
+    if (!current.pending) {
+        current.pending = load().then(models => {
+            if (models.length) { current.value = models; current.expires = Date.now() + CATALOG_TTL; current.staleUntil = Date.now() + CATALOG_STALE_TTL; }
+            return models.length ? models : (Date.now() < current.staleUntil ? current.value ?? [] : []);
+        }).catch(() => Date.now() < current.staleUntil ? current.value ?? [] : []).finally(() => { current.pending = undefined; });
+    }
+    if (current.value && now < current.staleUntil) return current.value;
+    return current.pending;
+}
 
 function runtimeId(provider: string, mediaType: MediaType, connectionId: string, upstreamId: string): string {
     return `${provider}:${mediaType}:${encodeURIComponent(connectionId)}:${encodeURIComponent(upstreamId)}`;
@@ -354,7 +383,59 @@ async function apimartCatalog(connection: ProviderConnection, mediaType: MediaTy
         .map((model, index) => apimartCapabilities(connection, mediaType, model, index));
 }
 
-async function providerConnections(provider: "openrouter" | "higgsfield" | "api-market" | "apimart"): Promise<ProviderConnection[]> {
+function openUncensoredHeaders(connection: ProviderConnection): Record<string, string> {
+    return { Authorization: `Bearer ${connection.credentials.apiKey}` };
+}
+
+function stringList(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+async function openUncensoredCatalog(connection: ProviderConnection, mediaType: MediaType): Promise<ModelCapabilities[]> {
+    const path = mediaType === "image" ? "/v1/images/models" : "/v1/videos/models";
+    const response = await providerFetch("openuncensored", path, {
+        headers: openUncensoredHeaders(connection), signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return [];
+    const payload = await response.json().catch(() => ({})) as { data?: unknown };
+    const models = Array.isArray(payload.data) ? payload.data : Array.isArray(payload) ? payload : [];
+    return models.filter((model): model is Record<string, unknown> => !!model && typeof model === "object" && !Array.isArray(model)).map((model, index) => {
+        const id = String(model.id ?? model.model ?? "").trim();
+        if (!id) return undefined;
+        const label = String(model.name ?? model.display_name ?? id);
+        if (mediaType === "image") {
+            const operations = stringList(model.operations).map((value) => value.toLowerCase());
+            const sizes = stringList(model.sizes ?? model.size_options);
+            const fields: CustomFieldCapability[] = [
+                { id: "n", label: "Images", type: "number", default: 1, minimum: 1, maximum: 4 },
+            ];
+            if (sizes.length) fields.push({ id: "size", label: "Size", type: "select", options: sizes, default: sizes[0] });
+            return baseCapability({
+                id: runtimeId("openuncensored", "image", connection.id, id), label,
+                family: "OpenUncensored", variant: id, group: "OpenUncensored Images", category: operations.includes("edit") ? "Generate / Edit" : "Generate",
+                provider: "openuncensored", provider_model_id: id, provider_connection_id: connection.id, provider_mode: "native-image",
+                size: false, negative_prompt: true,
+                media_slots: operations.includes("edit") ? [{ id: "reference_images", label: "Reference images", kind: "image", multiple: true }] : [],
+                custom_fields: fields, sort_key: 6500 - index,
+            });
+        }
+        const rawSeconds = model.seconds ?? model.durations;
+        const seconds = Array.isArray(rawSeconds) ? rawSeconds.filter((value) => typeof value === "string" || typeof value === "number").map(String) : [];
+        const resolutions = stringList(model.resolutions);
+        return baseCapability({
+            id: runtimeId("openuncensored", "video", connection.id, id), label,
+            family: "OpenUncensored", variant: id, group: "OpenUncensored Video", category: "Image to video",
+            provider: "openuncensored", provider_model_id: id, provider_connection_id: connection.id, provider_mode: "video",
+            duration: seconds.length ? { options: seconds, default: String(model.default_seconds ?? seconds[0]) } : false,
+            resolution_variant: resolutions.length ? { options: resolutions, default: String(model.default_resolution ?? resolutions[0]) } : false,
+            media_slots: [{ id: "start_image", label: "Start frame", kind: "image", required: true }],
+            custom_fields: typeof model.audio === "boolean" ? [{ id: "generate_audio", label: "Generate audio", type: "checkbox", default: Boolean(model.audio) }] : [],
+            sort_key: 6500 - index,
+        });
+    }).filter((model): model is ModelCapabilities => Boolean(model));
+}
+
+async function providerConnections(provider: "openrouter" | "higgsfield" | "api-market" | "apimart" | "openuncensored"): Promise<ProviderConnection[]> {
     const stored = await getStoredConnections(provider);
     const env = await getConnectionForProvider(provider);
     if (env && !stored.some((connection) => connection.id === env.id)) stored.push(env);
@@ -364,19 +445,21 @@ async function providerConnections(provider: "openrouter" | "higgsfield" | "api-
 
 export async function getDynamicCatalog(mediaType: MediaType, providerFilter?: ProviderId): Promise<ModelCapabilities[]> {
     const result: ModelCapabilities[] = [];
-    const [openrouterConnections, higgsfieldConnections, marketConnections, apimartConnections] = await Promise.all([
+    const [openrouterConnections, higgsfieldConnections, marketConnections, apimartConnections, openUncensoredConnections] = await Promise.all([
         providerFilter && providerFilter !== "openrouter" ? Promise.resolve([]) : providerConnections("openrouter"),
         providerFilter && providerFilter !== "higgsfield" ? Promise.resolve([]) : providerConnections("higgsfield"),
         providerFilter && providerFilter !== "api-market" ? Promise.resolve([]) : providerConnections("api-market"),
         providerFilter && providerFilter !== "apimart" ? Promise.resolve([]) : providerConnections("apimart"),
+        providerFilter && providerFilter !== "openuncensored" ? Promise.resolve([]) : providerConnections("openuncensored"),
     ]);
-    const [openrouter, higgsfield, apiMarket, apimart] = await Promise.all([
-        Promise.all(openrouterConnections.map((connection) => openRouterModels(connection, mediaType).catch(() => [] as ModelCapabilities[]))),
+    const [openrouter, higgsfield, apiMarket, apimart, openuncensored] = await Promise.all([
+        Promise.all(openrouterConnections.map((connection) => cachedCatalog(connection, mediaType, () => openRouterModels(connection, mediaType)))),
         Promise.resolve(higgsfieldConnections.map((connection) => higgsfieldCatalog(connection, mediaType))),
-        Promise.all(marketConnections.map((connection) => apiMarketCatalog(connection, mediaType).catch(() => [] as ModelCapabilities[]))),
-        Promise.all(apimartConnections.map((connection) => apimartCatalog(connection, mediaType).catch(() => [] as ModelCapabilities[]))),
+        Promise.all(marketConnections.map((connection) => cachedCatalog(connection, mediaType, () => apiMarketCatalog(connection, mediaType)))),
+        Promise.all(apimartConnections.map((connection) => cachedCatalog(connection, mediaType, () => apimartCatalog(connection, mediaType)))),
+        Promise.all(openUncensoredConnections.map((connection) => cachedCatalog(connection, mediaType, () => openUncensoredCatalog(connection, mediaType)))),
     ]);
-    result.push(...openrouter.flat(), ...higgsfield.flat(), ...apiMarket.flat(), ...apimart.flat());
+    result.push(...openrouter.flat(), ...higgsfield.flat(), ...apiMarket.flat(), ...apimart.flat(), ...openuncensored.flat());
     return result;
 }
 
@@ -389,13 +472,13 @@ export async function getCatalog(mediaType: MediaType): Promise<ModelCapabilitie
 export async function findCapability(mediaType: MediaType, modelId: string): Promise<ModelCapabilities | undefined> {
     const staticModel = staticCapability(mediaType, modelId);
     if (staticModel) return staticModel;
-    const provider = /^(openrouter|higgsfield|api-market|apimart):/.exec(modelId)?.[1] as ProviderId | undefined;
+    const provider = /^(openrouter|higgsfield|api-market|apimart|openuncensored):/.exec(modelId)?.[1] as ProviderId | undefined;
     if (!provider) return undefined;
     return (await getDynamicCatalog(mediaType, provider)).find((model) => model.id === modelId);
 }
 
 export function isRuntimeModel(modelId: string): boolean {
-    return /^(openrouter|higgsfield|api-market|apimart):(image|video):/.test(modelId);
+    return /^(openrouter|higgsfield|api-market|apimart|openuncensored):(image|video):/.test(modelId);
 }
 
 export function runtimeProviderModelId(modelId: string): string | undefined {

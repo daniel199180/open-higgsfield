@@ -6,6 +6,9 @@ node_modules
 downloads
 uploads
 tasks_history.json
+chat_history.json
+chat_history.json.tmp
+layer-jobs
 .higgsfield-security
 **/.higgsfield-security
 provider-connections.enc.json

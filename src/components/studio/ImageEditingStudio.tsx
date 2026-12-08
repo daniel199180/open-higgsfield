@@ -9,9 +9,10 @@ import { ImageEditor } from "@/components/tasks/ImageEditor";
 import { useCompanySelection } from "@/components/command-bar/CompanySelect";
 import { isLayerTask } from "@/lib/image-layer-task";
 import type { EditorDocument } from "@/lib/editor-document";
+import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 type Selection = { taskId: string; index: number; imageUrl: string; prompt?: string; documentId?: string };
-type SavedDocument = Omit<EditorDocument, "history"> & { versions: number; previewTaskId: string; previewIndex: number };
+type SavedDocument = Omit<EditorDocument, "history"> & { versions: number; previewTaskId: string; previewIndex: number; hiddenByDefault?: boolean };
 
 export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: () => void; registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void }) {
     const { tasks, isLoading } = useImageTasks();
@@ -46,8 +47,8 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
         && (!search.trim() || `${task.prompt ?? ""} ${task.model_id}`.toLocaleLowerCase("es").includes(search.trim().toLocaleLowerCase("es"))))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .flatMap((task) => Array.from({ length: Math.min(10, Math.max(task.result_paths?.length ?? 0, task.result_urls?.length ?? 0)) }, (_, index) => ({
-            taskId: task.task_id, index, imageUrl: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`, prompt: task.prompt,
-        })).filter(({ index }) => !!task.result_paths?.[index] || /^data:image\/(?:png|jpeg|webp);base64,/.test(task.result_urls?.[index] ?? "")));
+            taskId: task.task_id, index, imageUrl: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`, prompt: task.prompt, hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+        })).filter(({ index }) => !!task.result_paths?.[index] || /^(?:data:image\/(?:png|jpeg|webp);base64,|\/api\/download\/)/.test(task.result_urls?.[index] ?? "")));
 
     useEffect(() => {
         if (handledQuerySelection.current || selected) return;
@@ -57,7 +58,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
         if (!taskId || !Number.isInteger(index) || index < 0) return;
         const task = tasks.find(item => item.task_id === taskId);
         if (!task || task.status !== "COMPLETED") return;
-        const available = Boolean(task.result_paths?.[index]) || /^data:image\/(?:png|jpeg|webp);base64,/.test(task.result_urls?.[index] ?? "");
+        const available = Boolean(task.result_paths?.[index]) || /^(?:data:image\/(?:png|jpeg|webp);base64,|\/api\/download\/)/.test(task.result_urls?.[index] ?? "");
         if (!available) return;
         handledQuerySelection.current = true;
         setSelected({ taskId, index, imageUrl: `/api/download/${encodeURIComponent(taskId)}?index=${index}`, prompt: task.prompt, documentId: crypto.randomUUID() });
@@ -125,7 +126,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                         <div className="grid gap-2 sm:grid-cols-2">
                             {savedDocuments.filter(doc => !search.trim() || doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(doc =>
                                 <div key={doc.id} className="flex items-center gap-3 rounded-xl border border-white/15 bg-[#191919] p-3">
-                                    <img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}`} alt="" className="h-14 w-14 shrink-0 rounded object-contain" />
+                                    <HiddenMedia hidden={doc.hiddenByDefault} className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}`} alt="" className="h-full w-full rounded object-contain" /></HiddenMedia>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{doc.title}</p>
                                         <p className="text-xs text-white/50">{doc.versions} versiones · {new Date(doc.updatedAt).toLocaleString()}</p>
@@ -144,10 +145,10 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                     {error && <p role="alert" className="mb-4 rounded-xl border border-red-400/25 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
                     {isLoading ? <p className="py-12 text-center text-sm text-white/50">Cargando imágenes…</p> : images.length ?
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{images.map(image =>
-                            <button key={`${image.taskId}:${image.index}`} type="button" onClick={() => newFromOriginal(image)} disabled={uploading} className="group overflow-hidden rounded-xl border border-white/10 bg-[#191919] text-left transition hover:border-[#ff4d4d]/70 disabled:opacity-50">
-                                <div className="grid aspect-square place-items-center bg-[#0a0a0a]"><img src={image.imageUrl} alt="Vista previa de imagen" className="h-full max-h-full w-full object-contain" /></div>
+                            <HiddenMedia key={`${image.taskId}:${image.index}`} hidden={image.hiddenByDefault} className="aspect-square"><button type="button" onClick={() => newFromOriginal(image)} disabled={uploading} className="group w-full overflow-hidden rounded-xl border border-white/10 bg-[#191919] text-left transition hover:border-[#ff4d4d]/70 disabled:opacity-50">
+                                <div className="grid aspect-square place-items-center bg-[#0a0a0a]"><img src={`${image.imageUrl}&preview=1`} alt="Vista previa de imagen" className="h-full max-h-full w-full object-contain" /></div>
                                 <p className="truncate p-3 text-xs text-white/65">{image.prompt?.slice(0, 120) || "Imagen sin descripción"}</p>
-                            </button>
+                            </button></HiddenMedia>
                         )}</div> : <div className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-white/50">No hay imágenes con estos filtros. Puedes subir una nueva.</div>}
                 </div>
             </section>

@@ -29,7 +29,7 @@ const VIDEO_SAVE_FIELDS: (keyof VideoTask)[] = ["video_path", "video_urls", "ima
 
 function buildLocalImageUrls(taskId: string, resultPaths?: string[]): string[] {
     if (!resultPaths || resultPaths.length === 0) return [];
-    return resultPaths.map((_, i) => `/api/download/${taskId}?index=${i}`);
+    return resultPaths.map((file, i) => file ? `/api/download/${taskId}?index=${i}` : "");
 }
 
 function buildSnapshot(): AnyTask[] {

@@ -27,7 +27,7 @@ export function providerUrl(provider: ConfigurableProvider, value: string): URL 
     return url;
 }
 export async function providerFetch(provider: ConfigurableProvider, value: string, init: RequestInit = {}) {
-    const timeout = provider === "openai" ? 240_000 : 120_000;
+    const timeout = provider === "openuncensored" ? 300_000 : provider === "openai" ? 240_000 : 120_000;
     return fetch(providerUrl(provider, value), {
         ...init, redirect: "error", cache: "no-store",
         signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),

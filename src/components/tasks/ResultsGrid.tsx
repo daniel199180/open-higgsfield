@@ -11,6 +11,7 @@ import { useVideoTasks, revalidateVideoTasks } from "@/hooks/useVideoTasks";
 import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
 import type { VideoTask, ImageTask, TaskEvent } from "@/types";
 import { isLayerTask } from "@/lib/image-layer-task";
+import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 interface ResultsGridProps {
     mode: "video" | "image";
@@ -43,20 +44,24 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
     const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
     const { tasks: videoTasks, hasMore: hasMoreVideos, isValidating: loadingVideos } = useVideoTasks(mode === "video", historyLimit);
     const { tasks: imageTasks, hasMore: hasMoreImages, isValidating: loadingImages } = useImageTasks(mode === "image", historyLimit, true);
-    const [lightbox, setLightbox] = useState<{ images: string[]; index: number; modelId?: string; prompt?: string; mediaType?: "image" | "video"; sourceTaskId?: string } | null>(null);
+    const [lightbox, setLightbox] = useState<{ images: string[]; index: number; modelId?: string; prompt?: string; mediaType?: "image" | "video"; sourceTaskId?: string; sourceIndex?: number } | null>(null);
 
     const handleDeleteVideo = useCallback(async (id: string) => {
         await fetch(`/api/tasks/${id}`, { method: "DELETE" });
         revalidateVideoTasks();
     }, []);
 
-    const handleDeleteImage = useCallback(async (id: string) => {
-        await fetch(`/api/image-tasks/${id}`, { method: "DELETE" });
+    const handleDeleteImage = useCallback(async (id: string, index?: number) => {
+        if (!window.confirm(index === undefined ? "¿Eliminar esta generación?" : "¿Eliminar esta imagen? Las ediciones que la usan podrían dejar de funcionar.")) return false;
+        const response = await fetch(`/api/image-tasks/${id}${index === undefined ? "" : `?index=${index}`}`, { method: "DELETE" });
+        if (!response.ok) { window.alert("No se pudo eliminar la imagen."); return false; }
         revalidateImageTasks();
+        window.dispatchEvent(new Event("open-higgsfield:gallery-updated"));
+        return true;
     }, []);
 
-    const openLightbox = useCallback((images: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string) => {
-        setLightbox({ images, index, modelId, prompt, mediaType, sourceTaskId });
+    const openLightbox = useCallback((images: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string, sourceIndex?: number) => {
+        setLightbox({ images, index, modelId, prompt, mediaType, sourceTaskId, sourceIndex });
     }, []);
 
     // Build flat list of all completed video URLs for cross-video navigation
@@ -64,7 +69,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
         return (videoTasks as VideoTask[])
             .filter((t) => {
                 const s = t.status ?? t.freepik_status ?? "CREATED";
-                return s === "COMPLETED" && (t.video_path || (t.video_urls && t.video_urls.length > 0));
+                return t.provider_id !== "openuncensored" && !t.model_id.startsWith("openuncensored:") && s === "COMPLETED" && (t.video_path || (t.video_urls && t.video_urls.length > 0));
             })
             .map((t) => ({
                 url: t.video_path ? `/api/download/${t.task_id}?inline=1` : t.video_urls![0],
@@ -73,7 +78,8 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
             }));
     }, [videoTasks]);
 
-    const openVideoLightbox = useCallback((videoUrl: string) => {
+    const openVideoLightbox = useCallback((videoUrl: string, sensitive: boolean) => {
+        if (sensitive) { setLightbox({ images: [videoUrl], index: 0, mediaType: "video" }); return; }
         const urls = allVideoItems.map((v) => v.url);
         const idx = urls.indexOf(videoUrl);
         const item = allVideoItems[idx >= 0 ? idx : 0];
@@ -117,7 +123,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                                         onDelete={handleDeleteVideo}
                                         onLightbox={(urls) => {
                                             const url = urls[0];
-                                            if (url) openVideoLightbox(url);
+                                            if (url) openVideoLightbox(url, task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"));
                                         }}
                                         t={t}
                                     />
@@ -150,6 +156,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                     prompt={lightbox.prompt}
                     mediaType={lightbox.mediaType}
                     sourceTaskId={lightbox.sourceTaskId}
+                    sourceIndex={lightbox.sourceIndex}
                     onClose={() => setLightbox(null)}
                     onNext={() => setLightbox((lb) => {
                         if (!lb) return null;
@@ -284,6 +291,7 @@ function VideoResultCard({
     }
 
     return (
+        <HiddenMedia hidden={isCompleted && (task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"))} className="h-[240px] w-[320px] shrink-0">
         <motion.div
             layout
             initial={{ opacity: 0, scale: 0.95 }}
@@ -348,6 +356,7 @@ function VideoResultCard({
                 <p className="text-[11px] line-clamp-1 leading-relaxed font-bold" style={{ color: "rgba(244,247,251,.86)" }}>{modelLabel}</p>
             </div>
         </motion.div>
+        </HiddenMedia>
     );
 }
 
@@ -360,8 +369,8 @@ function ImageResultCard({
     t,
 }: {
     task: ImageTask;
-    onDelete: (id: string) => void;
-    onLightbox: (urls: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string) => void;
+    onDelete: (id: string, index?: number) => Promise<boolean>;
+    onLightbox: (urls: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string, sourceIndex?: number) => void;
     t: ReturnType<typeof useTranslations<"tasks">>;
 }) {
     const [status, setStatus] = useState(task.status ?? task.freepik_status ?? "CREATED");
@@ -444,7 +453,7 @@ function ImageResultCard({
                     </div>
                 </div>
                 <div className="absolute top-2 right-2">
-                    <button onClick={() => onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-red-400" style={{ background: "rgba(0,0,0,.5)" }}>
+                    <button onClick={() => void onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-red-400" style={{ background: "rgba(0,0,0,.5)" }}>
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>
                 </div>
@@ -458,20 +467,21 @@ function ImageResultCard({
     // Completed — render each image as separate card
     return (
         <>
-            {images.map((url, idx) => (
+            {images.map((url, idx) => url && (
+                <div key={`${task.task_id}-${idx}`} className="relative shrink-0">
+                <HiddenMedia hidden={task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:")} className="h-[240px] w-[240px] shrink-0">
                 <motion.div
-                    key={`${task.task_id}-${idx}`}
                     layout
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     className="group relative rounded-[18px] overflow-hidden shrink-0 cursor-pointer"
                     style={{ height: 240 }}
-                    onClick={() => onLightbox(images, idx, task.model_id, task.prompt, "image", task.task_id)}
+                    onClick={() => onLightbox([url], 0, task.model_id, task.prompt, "image", task.task_id, idx)}
                 >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                        src={url}
+                        src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=1`}
                         alt={task.prompt ?? `Image ${idx + 1}`}
                         className="h-full w-auto max-w-none object-cover rounded-[18px]"
                         loading="lazy"
@@ -487,14 +497,14 @@ function ImageResultCard({
                                 <a href={`/api/download/${task.task_id}?index=${idx}`} download onClick={(e) => e.stopPropagation()} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
                                     <Download className="h-3.5 w-3.5" />
                                 </a>
-                                <button onClick={(e) => { e.stopPropagation(); onDelete(task.task_id); }} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-red-400" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                </button>
                             </div>
                         </div>
                         <p className="text-[11px] line-clamp-1 leading-relaxed font-bold" style={{ color: "rgba(244,247,251,.86)" }}>{modelLabel}</p>
                     </div>
                 </motion.div>
+                </HiddenMedia>
+                <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen" onClick={async () => { if (await onDelete(task.task_id, idx)) setImages(current => current.map((item, index) => index === idx ? "" : item)); }} className="absolute left-2 top-2 z-20 grid h-[34px] w-[34px] place-items-center rounded-full bg-black/80 text-white hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
+                </div>
             ))}
         </>
     );

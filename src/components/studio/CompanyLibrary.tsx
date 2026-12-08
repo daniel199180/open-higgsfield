@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Folder, FolderPlus, Search, ArrowLeft, Download, Pencil, Image as ImageIcon, Video } from "lucide-react";
 import type { CompanyFolder, CompanyLibraryItem, CompanyLibraryPage, LibraryKind } from "@/library/types";
+import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 type Catalog = { companies: CompanyFolder[]; items: CompanyLibraryItem[]; page: CompanyLibraryPage; counts: Record<string, number> };
 const labels: Record<LibraryKind, string> = { image: "Imagen", video: "Video", carousel: "Carrusel", logo: "Logo", audio: "Audio", workflow: "Workflow" };
@@ -73,7 +74,7 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
                 const MediaIcon = isVideo ? Video : ImageIcon;
                 return <article key={`${item.kind}:${item.id}:${index}`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
                     <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-[#080808]">
-                        {isVideo && item.preview ? <video src={item.preview} muted playsInline preload="metadata" aria-label={item.title} className="h-full w-full object-contain" /> : item.preview ? <img src={item.preview} alt={item.title} className="h-full w-full object-contain" /> : <Folder size={34} className="text-white/20" />}
+                        <HiddenMedia hidden={item.hiddenByDefault} className="h-full w-full">{isVideo && item.preview ? <video src={item.preview} muted playsInline preload="metadata" aria-label={item.title} className="h-full w-full object-contain" /> : item.preview ? <img src={item.preview} alt={item.title} className="h-full w-full object-contain" /> : <Folder size={34} className="text-white/20" />}</HiddenMedia>
                         <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm"><MediaIcon size={13} />{mediaLabel}</span>
                     </div>
                     <div className="space-y-3 p-4">

@@ -17,6 +17,7 @@ export type CompanyLibraryItem = {
     date: number;
     status?: string;
     preview?: string;
+    hiddenByDefault?: boolean;
     href?: string;
     audio?: string;
     carouselId?: string;

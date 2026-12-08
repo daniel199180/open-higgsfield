@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ModelCapabilities } from "@/models/capabilities/types";
+import { hiddenWorkflowAssetIds } from "./hidden-assets";
 
 export const nodeKinds = ["manualTrigger", "prompt", "asset", "image", "video", "audio", "salesAngles", "approval", "output"] as const;
 export type NodeKind = typeof nodeKinds[number];
@@ -73,7 +74,7 @@ export interface WorkflowRun {
     requestKey: string; fingerprint: string; cancelRequested?: boolean;
     events: Array<{ at: number; nodeId?: string; message: string }>;
 }
-export type PublicRun = Omit<WorkflowRun, "capabilities" | "angleContexts" | "leaseOwner" | "leaseUntil" | "requestKey" | "fingerprint">;
+export type PublicRun = Omit<WorkflowRun, "capabilities" | "angleContexts" | "leaseOwner" | "leaseUntil" | "requestKey" | "fingerprint"> & { hiddenAssetIds: string[] };
 export const statusLabels: Record<NodeStatus | RunStatus, string> = {
     queued: "En cola", running: "Ejecutando", pending: "Pendiente", preparing: "Preparando",
     submitting: "Generando", polling: "Generando", approval: "Esperando aprobación",
@@ -96,7 +97,7 @@ export function publicRun(run: WorkflowRun): PublicRun {
     });
     return {
         id: run.id, workflowId: run.workflowId, revision: run.revision, name: run.name, graph: run.graph,
-        status: run.status, createdAt: run.createdAt, updatedAt: run.updatedAt, cancelRequested: run.cancelRequested, events: run.events,
+        status: run.status, createdAt: run.createdAt, updatedAt: run.updatedAt, cancelRequested: run.cancelRequested, events: run.events, hiddenAssetIds: [...hiddenWorkflowAssetIds([run])],
         nodes: Object.fromEntries(Object.entries(run.nodes).map(([id, node]) => [id, {
             ...safeNode(node), activeAngleId: node.activeAngleId, activeFormatKey: node.activeFormatKey,
             canResume: node.status === "review" && !!(node.activeAngleId ? (node.activeFormatKey ? node.angles?.[node.activeAngleId]?.formats?.[node.activeFormatKey]?.operation : node.angles?.[node.activeAngleId]?.operation) : node.operation),

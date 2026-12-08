@@ -39,7 +39,7 @@ export interface VideoTask {
     task_id: string;
     company_id?: string;
     status?: string;
-    provider_id?: "freepik" | "google-ai-studio" | "google-vertex" | "vercel-ai-gateway" | "openrouter" | "openai" | "higgsfield" | "api-market" | "apimart";
+    provider_id?: "freepik" | "google-ai-studio" | "google-vertex" | "vercel-ai-gateway" | "openrouter" | "openai" | "higgsfield" | "api-market" | "apimart" | "openuncensored";
     provider_model_id?: string;
     provider_connection_id?: string;
     provider_task_id?: string;
@@ -68,7 +68,7 @@ export interface ImageTask {
     task_id: string;
     company_id?: string;
     status?: string;
-    provider_id?: "freepik" | "google-ai-studio" | "google-vertex" | "vercel-ai-gateway" | "openrouter" | "openai" | "higgsfield" | "api-market" | "apimart";
+    provider_id?: "freepik" | "google-ai-studio" | "google-vertex" | "vercel-ai-gateway" | "openrouter" | "openai" | "higgsfield" | "api-market" | "apimart" | "openuncensored";
     provider_model_id?: string;
     provider_connection_id?: string;
     provider_task_id?: string;

@@ -2,6 +2,8 @@
 
 Esta edición está pensada para un único administrador y una instancia de Node.js con almacenamiento persistente. OpenRouter, Higgsfield, APIMart y API.market se configuran desde **Menú → APIs**. APIMart usa una sola clave y obtiene los modelos de imagen/vídeo que la cuenta puede usar. Una conexión de API.market puede incluir varios productos con una sola clave; también se conservan las conexiones anteriores de un solo producto. Los proveedores originales conservan por ahora su configuración por variables de entorno. Las referencias que necesitan URL usan enlaces temporales firmados del propio servidor.
 
+OpenUncensored también se configura desde **Menú → APIs**. Su conexión permite consultar modelos de texto, imagen y vídeo; el vídeo requiere una imagen inicial. Las imágenes y vídeos generados con ese proveedor se muestran ocultos en las vistas de resultados y galerías, con controles para mostrarlos y volver a ocultarlos. Esta opción es una protección visual de la interfaz, no un sistema de permisos independiente.
+
 ## Primer inicio local
 
 1. Ejecuta `npm install` y `npm run dev`.
@@ -24,6 +26,8 @@ Si caduca o pierdes el código de instalación, ejecuta `npm run setup:token` en
 - Abre el dominio, consulta el código inicial en los registros privados del servicio y crea el administrador. No pongas API keys en el Dockerfile, argumentos de build ni variables `NEXT_PUBLIC_*`.
 
 Los reinicios y redespliegues conservan el administrador y sus conexiones si conservas el volumen. La implementación no admite Vercel con disco efímero ni múltiples réplicas sin un almacenamiento/autenticación compartidos adecuados.
+
+Las conexiones configuradas en tu ordenador no se incluyen en Git ni en la imagen Docker. En una instalación nueva de EasyPanel, crea el administrador y vuelve a configurar las conexiones en el servidor, o sigue el procedimiento de copia segura del volumen completo descrito abajo.
 
 ## Persistencia, recuperación y copias
 

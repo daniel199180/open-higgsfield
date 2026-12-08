@@ -8,6 +8,7 @@ import { OpenAIProvider } from "./openai";
 import { HiggsfieldProvider } from "./higgsfield";
 import { ApiMarketProvider } from "./api-market";
 import { ApiMartProvider } from "./apimart";
+import { OpenUncensoredProvider } from "./openuncensored";
 
 const providers = new Map<ProviderId, GenerationProvider>([
     ["freepik", new FreepikProvider()],
@@ -19,6 +20,7 @@ const providers = new Map<ProviderId, GenerationProvider>([
     ["higgsfield", new HiggsfieldProvider()],
     ["api-market", new ApiMarketProvider()],
     ["apimart", new ApiMartProvider()],
+    ["openuncensored", new OpenUncensoredProvider()],
 ]);
 
 export function resolveProvider(caps: ModelCapabilities): {

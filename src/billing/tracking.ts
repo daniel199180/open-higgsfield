@@ -4,6 +4,7 @@ import { getConnectionForProvider } from "@/lib/connection-store";
 import { billingStore } from "./store";
 import { imageQuote } from "./pricing";
 import { UsageReportedError } from "./usage";
+import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { withOrthographyReview } from "@/lib/prompt-quality";
 
 /** Durable intent before a billable call; costs survive failed downloads and gallery deletion. */
@@ -28,7 +29,8 @@ export async function trackedSubmit(id: string, source: "studio" | "workflow", p
         return result;
     } catch (error) {
         // A timeout does not prove that the provider did not charge. Never write cost=0 here.
-        await billingStore().update(id, "UNCONFIRMED", error instanceof UsageReportedError ? error.usage : undefined).catch(() => undefined);
+        const rejectedBeforeSubmit = error instanceof OpenRouterInputError && error.rejectedLocally;
+        await billingStore().update(id, rejectedBeforeSubmit ? "FAILED" : "UNCONFIRMED", error instanceof UsageReportedError ? error.usage : undefined).catch(() => undefined);
         throw error;
     }
 }

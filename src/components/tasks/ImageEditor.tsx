@@ -3,6 +3,8 @@
 /* eslint-disable @next/next/no-img-element -- authenticated local image and user upload previews */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { generationErrorText } from "@/lib/generation-error-text";
+import { useTranslations } from "next-intl";
 import { flushSync } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, Eraser, Expand, Eye, EyeOff, GripVertical, Hand, ImagePlus, Layers, Loader2, MessageCircle, Paintbrush, RotateCcw, Scissors, Sparkles, Trash2, Type, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
@@ -50,6 +52,7 @@ function paintAt(canvas: HTMLCanvasElement, x: number, y: number, radius: number
 }
 
 export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, documentId, onClose, embedded = false, onRequestImage, onOpenDocument, onNewFromOriginal, registerBeforeLeave }: Props) {
+    const tErrors = useTranslations("errors");
     const [documentSource, setDocumentSource] = useState({ taskId: taskId ?? "", index });
     const doc = useEditorDocument(documentSource.taskId, documentSource.index, documentId, prompt || "Edición de imagen");
     const state = doc.snapshot;
@@ -800,7 +803,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
             }
             const response = await fetch("/api/images/edit", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
             const result = await response.json().catch(() => ({})) as { taskId?: string; rootTaskId?: string; rootIndex?: number; imageUrl?: string; error?: string; warning?: string };
-            if (!response.ok || !result.taskId || !result.imageUrl) throw new Error(result.error || "No se pudo editar la imagen.");
+            if (!response.ok || !result.taskId || !result.imageUrl) throw new Error(generationErrorText(result, tErrors) || "No se pudo editar la imagen.");
             selectVersion(result.taskId, result.imageUrl);
             if (tool === "expand") { setTool("expand"); setPanMode(false); }
             await revalidateImageTasks();

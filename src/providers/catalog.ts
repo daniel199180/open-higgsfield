@@ -174,7 +174,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
                 // GPT Image and Nano Banana accept input references even when
                 // a provider catalog omits input_modalities for that endpoint.
                 media_slots: (architecture.input_modalities ?? []).includes("image") || isCarouselProviderModel("openrouter", id, String(model.name ?? ""))
-                    ? [{ id: "input_references", label: "Reference images", kind: "image", multiple: true }] : [],
+                    ? [{ id: "input_references", label: "Reference images", kind: "image", multiple: true, maxItems: numericField(supported.input_references) }] : [],
                 custom_fields: customFields,
                 sort_key: 7000 - index,
             });

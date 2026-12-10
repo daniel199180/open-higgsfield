@@ -1,3 +1,4 @@
+import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import { getConnectionForProvider, type ProviderConnection } from "@/lib/connection-store";
@@ -311,6 +312,7 @@ async function editImage(req: NextRequest) {
         }
         return NextResponse.json({ taskId, rootTaskId, rootIndex, imageUrl: `/api/download/${encodeURIComponent(taskId)}?index=0`, modelId: model, warning }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
+        if (error instanceof OpenRouterInputError) return NextResponse.json(error.body, { status: 400 });
         if (error instanceof ImageEditInputError) return NextResponse.json({ error: error.message }, { status: error.status });
         const code = publicErrorMessage(error);
         const messages: Record<string, [number, string]> = {

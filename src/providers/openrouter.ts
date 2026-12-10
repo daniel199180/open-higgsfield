@@ -2,7 +2,7 @@ import type { GenerationProvider, ProviderGenerationRequest, ProviderPollRequest
 import { getConnectionForProvider } from "@/lib/connection-store";
 import { getImageUrl, getMediaUrls, getReferenceAudioUrls, getReferenceVideoUrls } from "./utils";
 import { providerFetch } from "./secure-fetch";
-import { openRouterFailure } from "./openrouter-errors";
+import { OpenRouterInputError, openRouterFailure } from "./openrouter-errors";
 import { openRouterUsage, UsageReportedError } from "@/billing/usage";
 import { readGeneratedMediaResponse } from "@/lib/media-download";
 import sharp from "sharp";
@@ -41,7 +41,12 @@ async function requestJson<T>(url: string, connection: NonNullable<OpenRouterCon
     }
     const payload = await response.json().catch(() => null);
     if (!response.ok || (payload && typeof payload === "object" && payload.error)) {
-        const diagnostic = openRouterFailure(response.status, payload);
+        const diagnostic = openRouterFailure(response.status, payload, response.headers.get("x-generation-id"));
+        if (["ERR_OPENROUTER_PARAMETERS", "ERR_OPENROUTER_CONTENT_REJECTED", "ERR_OPENROUTER_FIELD_REJECTED"].includes(diagnostic.code)) {
+            const reference = diagnostic.requestId ?? `HIG-${crypto.randomUUID()}`;
+            console.warn("[openrouter] request rejected", { ...diagnostic, reference });
+            throw new OpenRouterInputError(diagnostic.code, diagnostic.field, reference);
+        }
         console.warn("[openrouter] request failed", diagnostic);
         throw new Error(diagnostic.code);
     }
@@ -68,6 +73,19 @@ function imagePayload(request: ProviderGenerationRequest): Record<string, unknow
         frame_duration_ms: values.frame_duration_ms === undefined ? undefined : Number(values.frame_duration_ms),
     };
     const references = getMediaUrls(request.media);
+    for (const field of request.capabilities.custom_fields ?? []) {
+        const value = payload[field.id];
+        if (value === undefined) continue;
+        const invalidOption = field.type === "select" && field.options?.length && !field.options.includes(String(value));
+        const invalidNumber = field.type === "number" && (!Number.isInteger(value)
+            || (field.minimum !== undefined && Number(value) < field.minimum)
+            || (field.maximum !== undefined && Number(value) > field.maximum));
+        if (invalidOption || invalidNumber) throw new OpenRouterInputError("ERR_OPENROUTER_INVALID_OPTION", field.id);
+    }
+    const limit = request.capabilities.media_slots?.find(slot => slot.id === "input_references")?.maxItems;
+    if (limit !== undefined && references.length > limit) {
+        throw new OpenRouterInputError("ERR_OPENROUTER_REFERENCE_LIMIT", "input_references", undefined, limit);
+    }
     if (references.length > 0) {
         payload.input_references = references.map((url) => ({
             type: "image_url",

@@ -21,6 +21,7 @@ export interface MediaSlotCapability {
     kind: "image" | "video" | "audio";
     required?: boolean;
     multiple?: boolean;
+    maxItems?: number;
     accept?: string;
     /** Describes the semantic role (e.g. "first_frame", "end_frame") */
     type?: string;

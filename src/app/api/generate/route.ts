@@ -1,3 +1,4 @@
+import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
 import { generationEndpoint } from "@/lib/generation-request";
 import { NextRequest, NextResponse } from "next/server";
@@ -212,6 +213,7 @@ async function generate(req: NextRequest) {
     });
     return NextResponse.json({ task_id: taskId });
   } catch (err) {
+    if (err instanceof OpenRouterInputError) return NextResponse.json(err.body, { status: 400 });
     const msg = publicErrorMessage(err);
     return NextResponse.json({ error: msg }, { status: 500 });
   }

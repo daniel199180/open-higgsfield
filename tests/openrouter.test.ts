@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { openRouterFailure } from "../src/providers/openrouter-errors";
+import { OpenRouterInputError, openRouterFailure } from "../src/providers/openrouter-errors";
 import { publicErrorMessage } from "../src/lib/public-error";
 import type { ProviderGenerationRequest } from "../src/providers/types";
 import sharp from "sharp";
+import { createTranslator } from "use-intl/core";
+import { generationErrorText } from "../src/lib/generation-error-text";
+import en from "../src/messages/en.json";
+import pt from "../src/messages/pt-BR.json";
 
 test("OpenRouter errors expose only closed codes, never upstream secrets", () => {
     const cases: [number, string][] = [
@@ -22,6 +26,16 @@ test("OpenRouter errors expose only closed codes, never upstream secrets", () =>
     }
     assert.equal(openRouterFailure(200, { error: { code: 402 } }).code, "ERR_OPENROUTER_CREDITS");
     assert.equal(openRouterFailure(404, { error: { message: "No endpoints found matching your data policy" } }).code, "ERR_OPENROUTER_PRIVACY");
+});
+
+test("generator and editor display the field, reference limit and searchable ID in either locale", () => {
+    for (const [locale, messages] of [["en", en], ["pt-BR", pt]] as const) {
+        const t = createTranslator({ locale, messages, namespace: "errors" });
+        assert.match(generationErrorText({ error: "ERR_OPENROUTER_INVALID_OPTION", field: "quality" }, t)!, /quality/);
+        assert.match(generationErrorText({ error: "ERR_OPENROUTER_REFERENCE_LIMIT", limit: 14 }, t)!, /14/);
+        assert.match(generationErrorText({ error: "ERR_OPENROUTER_PARAMETERS", reference: "HIG-123" }, t)!, /Hig ID HIG-123/);
+        assert.equal(generationErrorText({ error: "Existing error" }, t), "Existing error");
+    }
 });
 
 test("OpenRouter adapter: request contract, responses, safe failures and no retries", async (t) => {
@@ -64,6 +78,37 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
                 params: { ...request.params, field_values: withImageQuality(model, fields) } });
         }
         assert.deepEqual(sent, ["auto", "high", "max"]);
+    });
+    await t.test("invalid image options and excess references stop before sending", async (t) => {
+        const mock = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected request"); });
+        const caps = { ...request.capabilities, custom_fields: [
+            { id: "quality", label: "Quality", type: "select" as const, options: ["auto", "high"] },
+            { id: "n", label: "Images", type: "number" as const, minimum: 1, maximum: 1 },
+        ], media_slots: [{ id: "input_references", label: "References", kind: "image" as const, maxItems: 1 }] };
+        for (const field_values of [{ quality: "unknown" }, { n: 2 }]) {
+            await assert.rejects(provider.submit({ ...request, capabilities: caps, params: { ...request.params, field_values } }),
+                (e: unknown) => e instanceof OpenRouterInputError && e.rejectedLocally && e.body.field === Object.keys(field_values)[0]);
+        }
+        await assert.rejects(provider.submit({ ...request, capabilities: caps, media: { images: { source: "first", logo: "second" } } }),
+            (e: unknown) => e instanceof OpenRouterInputError && e.body.limit === 1 && e.rejectedLocally);
+        assert.equal(mock.mock.callCount(), 0);
+    });
+    await t.test("preserves safe upstream evidence and gives an opaque failure a local reference", async (t) => {
+        const id = "gen-img-1796917686-X2PlujdyOhEPKqNM5cDK";
+        const raw = JSON.stringify({ error: { param: "input_references[1].image_url.url", message: "private prompt" } });
+        const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ id, error: { metadata: { raw } } }, { status: 400 }));
+        const logs: unknown[][] = [];
+        t.mock.method(console, "warn", (...args: unknown[]) => { logs.push(args); });
+        await assert.rejects(provider.submit(request), (e: unknown) => e instanceof OpenRouterInputError &&
+            e.body.reference === id && e.body.field === "input_references" && e.body.error === "ERR_OPENROUTER_FIELD_REJECTED");
+        mock.mock.mockImplementation(async () => Response.json({ id: "private prompt", error: { param: "private prompt" } }, { status: 400 }));
+        await assert.rejects(provider.submit(request), (e: unknown) => e instanceof OpenRouterInputError &&
+            e.body.error === "ERR_OPENROUTER_PARAMETERS" && !e.body.field && /^HIG-/.test(e.body.reference ?? "") && JSON.stringify(logs).includes(e.body.reference!));
+        assert.equal(mock.mock.callCount(), 2);
+        assert.equal(JSON.stringify(logs).includes("private prompt"), false);
+        assert.equal(openRouterFailure(400, { error: { code: "invalid_image_format" } }).field, "input_references");
+        assert.equal(openRouterFailure(400, { error: { metadata: { raw: { param: "image[0]" } } } }).field, "input_references");
+        assert.equal(openRouterFailure(422, { error: { metadata: { raw: { error: { code: "content_policy_violation" } } } } }).code, "ERR_OPENROUTER_CONTENT_REJECTED");
     });
     await t.test("passes GPT Image 2.6 controls through the unified image API", async (t) => {
         const mock = t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {

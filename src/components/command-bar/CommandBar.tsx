@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ChevronDown, Layers3, Loader2 } from "lucide-react";
+import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -84,6 +85,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const locale = useLocale();
     const t = useTranslations("studio");
     const tErrors = useTranslations("errors");
+    const generationError = (body: GenerationErrorBody) => generationErrorText(body, tErrors);
     const tCommon = useTranslations("common");
     const tCommand = useTranslations("commandBar");
 
@@ -481,7 +483,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         if (nf.options.includes(String(prev[nf.id]))) {
                             preserved[nf.id] = prev[nf.id];
                         }
-                    } else {
+                    } else if (nf.type !== "number" || (Number.isFinite(Number(prev[nf.id]))
+                        && (nf.minimum === undefined || Number(prev[nf.id]) >= nf.minimum)
+                        && (nf.maximum === undefined || Number(prev[nf.id]) <= nf.maximum))) {
                         preserved[nf.id] = prev[nf.id];
                     }
                 }
@@ -602,7 +606,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             }
             const response = await fetch("/api/generate-image", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body: form });
             const result = await response.json().catch(() => ({})) as { task_id?: string; error?: string };
-            if (!response.ok || !result.task_id) throw new Error(`Página ${index + 1}: ${result.error || "no se pudo generar"}`);
+            if (!response.ok || !result.task_id) throw new Error(`Página ${index + 1}: ${generationError(result) || "no se pudo generar"}`);
             submitted += 1;
             await revalidateImageTasks();
             window.dispatchEvent(new Event("open-higgsfield:carousel-updated"));
@@ -782,6 +786,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 if (!res.ok) {
                     const json = await res.json().catch(() => ({}));
                     setApiError(json.error ?? "ERR_GENERIC");
+                    if (json.reference) setApiErrorDetail(generationError(json) ?? null);
                 }
                 await revalidateVideoTasks();
             } else {
@@ -829,7 +834,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     }
                     const response = await fetch("/api/generate-image", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
                     const result = await response.json().catch(() => ({})) as { task_id?: string; error?: string };
-                    if (!response.ok || !result.task_id) throw new Error(result.error ?? "No se pudo enviar la generación.");
+                    if (!response.ok || !result.task_id) throw new Error(generationError(result) ?? "No se pudo enviar la generación.");
                     submittedImages += 1;
                     await revalidateImageTasks();
                     return result.task_id;

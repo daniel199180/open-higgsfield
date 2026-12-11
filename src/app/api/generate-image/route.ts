@@ -1,10 +1,12 @@
 import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
+import { generationChatInput } from "@/lib/generation-chat-input";
+import { originalGenerationPrompt } from "@/lib/prompt-history";
 import { generationEndpoint } from "@/lib/generation-request";
 import { normalizeImageReference } from "@/lib/media-upload";
 import { NextRequest, NextResponse } from "next/server";
 import { getImageAdapter } from "@/models/adapters/image";
-import { getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
+import { getEditVariant, getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
 import { findCapability } from "@/providers/catalog";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import { saveInputLocally } from "@/lib/upload";
@@ -53,6 +55,9 @@ async function generate(req: NextRequest) {
     return NextResponse.json({ error: "Para carruseles selecciona GPT Image o Nano Banana de OpenRouter, o un modelo de imagen de APIMart." }, { status: 400 });
   }
   let prompt = String(form.get("prompt") ?? "").trim();
+  const chat = await generationChatInput(form, "image", [...imageCaps.media_slots, ...(getEditVariant(imageCaps)?.slots ?? [])]);
+  if (chat instanceof NextResponse) return chat;
+  const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"));
   let brand: BrandSystem | undefined;
   let character: CharacterSnapshot | undefined;
   let companyId: string | undefined;
@@ -200,7 +205,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params,
       media,
-      reuseState: { fieldValues, slotLocalUrls },
+      reuseState: { ...chat, fieldValues, slotLocalUrls, original_prompt: originalPrompt },
     });
     if (carouselProjectId) await attachCarouselTask(carouselProjectId, carouselSlideId, taskId);
     return NextResponse.json({ task_id: taskId });

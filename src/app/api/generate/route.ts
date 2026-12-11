@@ -1,5 +1,7 @@
 import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
+import { generationChatInput } from "@/lib/generation-chat-input";
+import { originalGenerationPrompt } from "@/lib/prompt-history";
 import { generationEndpoint } from "@/lib/generation-request";
 import { NextRequest, NextResponse } from "next/server";
 import { getVideoAdapter } from "@/models/adapters/video";
@@ -44,6 +46,9 @@ async function generate(req: NextRequest) {
   try { settings = JSON.parse(settingsRaw); } catch { }
 
   let prompt = String(form.get("prompt") ?? "").trim();
+  const chat = await generationChatInput(form, "video", caps.media_slots);
+  if (chat instanceof NextResponse) return chat;
+  const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"));
   let character: Character | undefined;
   if (form.has("character_id")) {
     const id = String(form.get("character_id") ?? "");
@@ -209,7 +214,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params: canonicalParams,
       media,
-      reuseState: { settings },
+      reuseState: { ...chat, settings, original_prompt: originalPrompt },
     });
     return NextResponse.json({ task_id: taskId });
   } catch (err) {

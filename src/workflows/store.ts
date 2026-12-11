@@ -7,9 +7,9 @@ import { STORAGE_ROOT } from "@/lib/storage-paths";
 import type { Workflow, WorkflowRun, Asset } from "./types";
 
 export const WORKFLOW_DIR = path.join(STORAGE_ROOT, "workflows");
-type Document = Workflow | WorkflowRun | Asset | import("@/social/types").BrandSystem | import("@/social/types").SocialProject | import("@/social/types").LogoResult | import("@/social/types").Character | import("@/audio/types").SavedVoice | import("@/audio/types").AudioResult | import("@/audio/types").VoicePreview | import("@/library/types").CompanyFolder | import("@/prompts/types").SavedPrompt | import("@/lib/editor-document").EditorDocument;
+type Document = import("@/lib/generation-chats").GenerationChat | Workflow | WorkflowRun | Asset | import("@/social/types").BrandSystem | import("@/social/types").SocialProject | import("@/social/types").LogoResult | import("@/social/types").Character | import("@/audio/types").SavedVoice | import("@/audio/types").AudioResult | import("@/audio/types").VoicePreview | import("@/library/types").CompanyFolder | import("@/prompts/types").SavedPrompt | import("@/lib/editor-document").EditorDocument;
 export type Documents = Map<string, Document>;
-type Store = { transaction<T>(fn: (docs: Documents) => T): Promise<T>; read<T extends Document>(key: string): Promise<T | undefined>; list<T extends Document>(prefix: string): Promise<T[]> };
+type Store = { transaction<T>(fn: (docs: Documents) => T): Promise<T>; read<T extends Document>(key: string): Promise<T | undefined>; list<T extends Document>(prefix: string, all?: boolean): Promise<T[]> };
 
 // Transactions never contain network calls. SQLite coordinates processes locally;
 // PostgreSQL serializes short updates across web and worker containers.
@@ -38,8 +38,8 @@ export function createSqliteStore(filename: string): Store {
             const row = db.prepare("SELECT payload FROM workflow_documents WHERE id=?").get(key) as { payload: string } | undefined;
             return row ? JSON.parse(row.payload) as T : undefined;
         },
-        async list<T>(prefix: string) {
-            const rows = db.prepare("SELECT payload FROM workflow_documents WHERE id LIKE ? ORDER BY rowid DESC LIMIT 1000").all(`${prefix}%`) as { payload: string }[];
+        async list<T>(prefix: string, all = false) {
+            const rows = db.prepare("SELECT payload FROM workflow_documents WHERE id LIKE ? ORDER BY rowid DESC" + (all ? "" : " LIMIT 1000")).all(`${prefix}%`) as { payload: string }[];
             return rows.map(row => JSON.parse(row.payload) as T);
         },
     };
@@ -74,9 +74,9 @@ export function createPostgresStore(connectionString: string): Store {
             const { rows } = await pool.query("SELECT payload FROM workflow_documents WHERE id=$1", [key]);
             return rows[0] ? JSON.parse(rows[0].payload) as T : undefined;
         },
-        async list<T>(prefix: string) {
+        async list<T>(prefix: string, all = false) {
             await ready();
-            const { rows } = await pool.query("SELECT payload FROM workflow_documents WHERE id LIKE $1 LIMIT 1000", [`${prefix}%`]);
+            const { rows } = await pool.query("SELECT payload FROM workflow_documents WHERE id LIKE $1" + (all ? "" : " LIMIT 1000"), [`${prefix}%`]);
             return rows.map(row => JSON.parse(row.payload) as T);
         },
     };

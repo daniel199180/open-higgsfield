@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ChevronDown, Layers3, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { AlertCircle, ChevronDown, History, Layers3, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
@@ -47,10 +47,12 @@ import type { SocialProject } from "@/social/types";
 import { brandIdentityPrompt, brandLogoAssetIds, brandImageAssetIds } from "@/social/brand";
 import { PillPopover } from "@/components/command-bar/PillPopover";
 import { StudioModePill, type StudioMode } from "@/components/studio/StudioModePill";
+import { GenerationChats, chatCommand, type ChatReference, type ChatView } from "./GenerationChats";
+import type { ChatTurn } from "@/lib/generation-chats";
 import { LogoComposer } from "@/components/command-bar/LogoComposer";
 import { isCarouselModel } from "@/social/carousel-models";
 
-const schema = z.object({ prompt: z.string().max(2000) });
+const schema = z.object({ prompt: z.string() });
 type FormData = z.infer<typeof schema>;
 
 async function waitForImageResult(taskId: string, onProgress: (message: string) => void): Promise<Blob> {
@@ -107,6 +109,12 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const [carouselSlidePrompts, setCarouselSlidePrompts] = useState<string[]>(() => Array.from({ length: 5 }, () => ""));
     const [openCarouselPromptIndex, setOpenCarouselPromptIndex] = useState<number | null>(0);
     const [carouselCountOpen, setCarouselCountOpen] = useState(false);
+    const [chatView, setChatView] = useState<ChatView>("compose");
+    const [activeChat, setActiveChat] = useState<{id: string; title: string} | null>(null);
+    const [chatReference, setChatReference] = useState<ChatReference | null>(null);
+    const [creatingChat, setCreatingChat] = useState(false);
+    const chatLock = useRef(false);
+    const historyOpen = chatView !== "compose";
     const [composerCollapsed, setComposerCollapsed] = useState(false);
     const [sizeResolution, setSizeResolution] = useState(() => {
         const m = IMAGE_CAPABILITIES[firstImageId];
@@ -210,6 +218,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         const applySavedPrompt = (event: Event) => {
             const value = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
             if (!value) return;
+            setChatView("compose");
             setComposerCollapsed(false);
             setValue("prompt", value);
             window.setTimeout(autoResize, 0);
@@ -250,6 +259,38 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             multiple: slot.multiple,
         }));
     }, [videoModel, videoOverrides]);
+
+    const chatSlot = chatReference && (mode === "video" ? videoModel.media_slots : imageUploadSlots).find(slot =>
+        mode !== "carousel" && slot.kind === chatReference.turn.mediaType &&
+        (mode === "video" ? !attachments.some(a => a.roleId === slot.id) : !slotFiles[slot.id]?.length));
+    const referenceError = chatReference && !chatSlot ? "Selecciona un modelo con una entrada libre para esta referencia o quítala para continuar." : "";
+
+    function activateChat(chat: { id: string; title: string }, view: ChatView) {
+        if (activeChat?.id !== chat.id) {
+            setValue("prompt", "");
+            setSlotFiles({}); setAttachments([]); setChatReference(null);
+            setApiError(null); setApiErrorDetail(null);
+        }
+        setActiveChat(chat); setChatView(view);
+    }
+
+    async function createChat(seed?: ChatTurn) {
+        if (chatLock.current || submissionInFlight.current) return;
+        chatLock.current = true; setCreatingChat(true);
+        try {
+            const id = crypto.randomUUID();
+            await chatCommand({ action: "create", id, seedTaskId: seed?.id });
+            activateChat({ id, title: seed?.prompt.trim().slice(0,80) || "Nuevo chat" }, seed ? "conversation" : "compose");
+            if (!seed) requestAnimationFrame(() => { autoResize(); textareaRef.current?.focus(); });
+            if (mode === "carousel") onModeChange(seed?.mediaType ?? "image");
+        } finally { chatLock.current = false; setCreatingChat(false); }
+    }
+
+    function writeInChat(text: string, media: "image" | "video", reference: ChatReference | null) {
+        setSlotFiles({}); setAttachments([]);
+        setChatReference(reference); setValue("prompt", text); onModeChange(media); setChatView("compose");
+        requestAnimationFrame(() => { autoResize(); textareaRef.current?.focus(); });
+    }
 
     const dropTargets = useMemo(() => {
         if (mode !== "video") {
@@ -708,7 +749,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     });
 
     const onSubmit = async (data: FormData) => {
-        if (submissionInFlight.current) return;
+        if (submissionInFlight.current || chatLock.current || referenceError) return;
         if (!hasSelectedActiveApi) {
             setApiErrorDetail(`Conecta y activa una API compatible antes de generar ${mode === "video" ? "vídeo" : "imágenes"}.`);
             setApiError("ERR_GENERIC");
@@ -747,8 +788,26 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             if (mode !== "video" && selectedBrand && brandImageAssetIds(selectedBrand).length > 0 && !imageUploadSlots.some(slot => slot.kind === "image")) {
                 throw new Error("El modelo elegido no admite imágenes de referencia. Elige uno que admita los logos del sistema de diseño.");
             }
+            let chatId = activeChat?.id;
+            const addChat = async (body: globalThis.FormData, withReference = true) => {
+                if (!chatId) {
+                    chatId = crypto.randomUUID();
+                    await chatCommand({ action: "create", id: chatId });
+                    setActiveChat({ id: chatId, title: "Nuevo chat" });
+                }
+                body.append("chat_id", chatId);
+                if (withReference && chatSlot && chatReference) {
+                    body.append("chat_slot", chatSlot.id);
+                    body.append("chat_reference", chatReference.turn.id + "#" + chatReference.index);
+                }
+            };
+            const showConversation = () => {
+                setActiveChat(c => c && c.title === "Nuevo chat" ? { ...c, title: data.prompt.trim().slice(0,80) || c.title } : c);
+                setValue("prompt", ""); setChatReference(null); setChatView("conversation");
+            };
             if (mode === "carousel") {
                 const brief = data.prompt.trim();
+                if (brief.length > 2000) throw new Error("El prompt del carrusel admite hasta 2000 caracteres.");
                 if (brief.length < 5) throw new Error("Describe la idea del carrusel con al menos cinco caracteres.");
                 if (!selectedBrand) throw new Error("Selecciona un sistema de diseño para mantener la identidad de todas las páginas.");
                 if (imageModel.media_slots.some(slot => slot.required)) throw new Error("Este modelo necesita una imagen inicial obligatoria. Elige otro modelo de imagen para el carrusel.");
@@ -766,6 +825,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             } else if (mode === "video") {
                 const body = new FormData();
                 body.append("prompt", finalPrompt);
+                body.append("original_prompt", data.prompt.trim());
                 body.append("model_id", videoModelId);
                 if (companySelection.selectedId) body.append("company_id", companySelection.selectedId);
                 body.append("variant_id", videoVariantId);
@@ -775,8 +835,10 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     if (att.file) body.append(`file_${att.roleId}`, att.file);
                     else if (att.url) body.append(`url_${att.roleId}`, att.url);
                 }
+                await addChat(body);
                 if (selectedBrand?.logoAssetId && !selectedCharacter) {
-                    const logoRole = videoRoleDescriptors.find((role) => role.kind === "image" && !attachments.some((item) => item.roleId === role.id));
+                    const logoRole = videoRoleDescriptors.find((role) => role.kind === "image" && role.id !== chatSlot?.id && !attachments.some((item) => item.roleId === role.id));
+                    if (!logoRole && chatReference) throw new Error("No hay otra entrada disponible para el logo. Cambia el modelo o la selección de marca.");
                     if (logoRole) {
                         const logoResponse = await fetch(`/api/workflows/assets/${selectedBrand.logoAssetId}`, { cache: "no-store" });
                         if (!logoResponse.ok) throw new Error("No se pudo cargar el logo del sistema de diseño.");
@@ -789,6 +851,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     setApiError(json.error ?? "ERR_GENERIC");
                     if (json.reference) setApiErrorDetail(generationError(json) ?? null);
                 }
+                if (res.ok) showConversation();
                 await revalidateVideoTasks();
             } else {
                 const variants = selectedImageFormats.slice(1)
@@ -819,6 +882,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     const fieldValues = { ...baseFieldValues };
                     if (ratioField?.options?.includes(ratio)) fieldValues[ratioField.id] = ratio;
                     body.append("prompt", promptText);
+                    body.append("original_prompt", data.prompt.trim());
                     body.append("model_id", imageModelId);
                     if (companySelection.selectedId) body.append("company_id", companySelection.selectedId);
                     if (selectedBrand) body.append("brand_id", selectedBrand.id);
@@ -833,6 +897,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     if (reference && referenceSlot) {
                         body.append(`slot_${referenceSlot.id}`, reference, "original-post-reference.png");
                     }
+                    await addChat(body, !reference);
                     const response = await fetch("/api/generate-image", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
                     const result = await response.json().catch(() => ({})) as { task_id?: string; error?: string };
                     if (!response.ok || !result.task_id) throw new Error(generationError(result) ?? "No se pudo enviar la generación.");
@@ -850,6 +915,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         await submitImage(ratio, makeVariantPrompt(label), reference);
                     }
                 }
+                showConversation();
             }
         } catch (error) {
             const message = error instanceof Error ? error.message : "";
@@ -898,6 +964,17 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     {composerCollapsed ? <><PanelLeftOpen size={17} />Mostrar chat</> : <PanelLeftClose size={17} />}
                 </button>
             </div>
+            {!composerCollapsed && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-xs">
+                <button type="button" disabled={isGenerating || creatingChat} aria-expanded={chatView === "chats" || chatView === "legacy"}
+                    onClick={() => setChatView(chatView === "chats" || chatView === "legacy" ? "compose" : "chats")}
+                    className="inline-flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><History size={16} />Historial de chats</button>
+                <button type="button" disabled={isGenerating || creatingChat} onClick={() => void createChat().catch(e => { setApiError("ERR_GENERIC"); setApiErrorDetail(e.message); })}
+                    className="ml-auto rounded-lg border border-white/15 px-3 py-2">Nuevo chat</button>
+                {activeChat && chatView === "compose" && mode !== "carousel" && <button type="button" disabled={isGenerating || creatingChat} onClick={() => setChatView("conversation")} className="w-full truncate text-left text-white/65 hover:text-white">Ver conversación · {activeChat.title}</button>}
+            </div>}
+            {!composerCollapsed && historyOpen && <GenerationChats key={chatView + (activeChat?.id ?? "")} view={chatView} id={activeChat?.id ?? ""} setView={setChatView}
+                onOpen={c => { activateChat(c, "conversation"); if (mode === "carousel") onModeChange("image"); }} onTitle={title => setActiveChat(c => c ? { ...c, title } : c)}
+                onSeed={createChat} onReuse={t => writeInChat(t.prompt, t.mediaType, null)} onReference={(r,m) => writeInChat("", m, r)} />}
             <AnimatePresence>
                 {apiError && (
                     <motion.div
@@ -929,13 +1006,20 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
             <form
                 id="generation-composer"
-                hidden={composerCollapsed}
+                hidden={composerCollapsed || historyOpen}
                 aria-busy={isGenerating}
                 onSubmit={handleSubmit(onSubmit)}
                 className="min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-5 [&:not([hidden])]:flex"
             >
                     {/* Content: prompt + pills */}
                     <div className="min-w-0 flex-1 flex flex-col gap-4">
+                        {chatReference && <div className="flex items-center gap-3 rounded-lg border border-white/15 p-2 text-xs">
+                            {chatReference.turn.mediaType === "image" ? /* eslint-disable-next-line @next/next/no-img-element */
+                                <img alt="Referencia seleccionada" src={chatReference.turn.results[chatReference.index]} className="h-14 w-16 rounded object-contain" /> :
+                                <video aria-label="Video de referencia" controls preload="metadata" src={chatReference.turn.results[chatReference.index]} className="h-16 w-24 rounded" />}
+                            <span className="flex-1">{referenceError || "Referencia para la siguiente generación"}</span>
+                            <button type="button" className="rounded p-2 underline" onClick={() => setChatReference(null)}>Quitar</button>
+                        </div>}
                         {/* Main prompt area */}
                         <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-white/10 bg-white/[.035] p-3 focus-within:border-white/30">
                             {/* Plus / attach button */}
@@ -1253,7 +1337,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
                     <button
                         type="submit"
-                        disabled={isGenerating || !hasSelectedActiveApi}
+                        disabled={isGenerating || creatingChat || !!referenceError || !hasSelectedActiveApi}
                         title={hasSelectedActiveApi ? undefined : "Conecta una API para elegir un modelo"}
                         className="w-full min-h-14 shrink-0 self-center border-none rounded-[22px] font-bold cursor-pointer active:scale-95 transition-transform disabled:cursor-wait disabled:opacity-75 disabled:active:scale-100 mt-5"
                         style={{

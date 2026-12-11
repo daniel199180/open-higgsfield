@@ -185,7 +185,7 @@ export async function processWorkflowStep(deps: Dependencies = {}): Promise<bool
                 const useBaseReference = selectedFormatKey !== primaryKey && !!baseAssetId && !!referenceSlot;
                 const context = run.angleContexts?.[key];
                 const logoAssetIds = context?.logoAssetIds?.length ? context.logoAssetIds : context?.logoAssetId ? [context.logoAssetId] : [];
-                const prompt = [brief, run.angleContexts?.[key]?.prompt ?? angle.text,
+                const prompt = [brief, context?.formatPrompts?.[selectedFormatKey] ?? context?.prompt ?? angle.text,
                     `Formato de salida: ${format.format}. Recompón la pieza para este tamaño; mantén legibles los textos, el logo y la oferta.`,
                     useBaseReference ? "Usa la imagen de referencia como la misma pieza creativa: conserva sujetos, estilo, texto y elementos clave; adapta únicamente la distribución al nuevo formato, sin estirar ni recortar contenido importante." : "",
                     logoAssetIds.length ? "Los logos de referencia son los originales de la marca; inclúyelos sin alterar su identidad. Si se adjunta una hoja de referencias, no copies sus divisiones ni márgenes." : "",

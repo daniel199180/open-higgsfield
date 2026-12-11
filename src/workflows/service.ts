@@ -89,12 +89,15 @@ export async function prepareRun(graph: WorkflowGraph) {
                 if ((await workflowStore().read<Asset>(`asset:${id}`))?.kind !== "image") throw new WorkflowError("Un logo del sistema de diseño ya no está disponible.");
             }
             if ((logoAssetIds.length || referenceAssetIds.length) && cap && !cap.media_slots.some(slot => slot.kind === "image" && !slot.required)) throw new WorkflowError(`El modelo de «${angle.text}» no admite los logos del sistema de diseño.`);
-            angleContexts[key] = { prompt: anglePrompt("", angle, brand), logoAssetId: logoAssetIds[0], logoAssetIds, referenceAssetIds, referenceLabels: Object.fromEntries((brand?.references ?? []).map(item => [item.assetId, item.name])) };
+            const formatPrompts = brand?.composition?.enabled && angle.additionalFormats?.length
+                ? Object.fromEntries(angle.additionalFormats.map(format => [angleFormatKey(format), anglePrompt("", angle, brand, format.format)]))
+                : undefined;
+            angleContexts[key] = { prompt: anglePrompt("", angle, brand), formatPrompts, logoAssetId: logoAssetIds[0], logoAssetIds, referenceAssetIds, referenceLabels: Object.fromEntries((brand?.references ?? []).map(item => [item.assetId, item.name])) };
             if (cap) {
                 const sourceId = graph.edges.find(edge => edge.target === node.id && edge.targetHandle === "prompt")?.source;
                 const source = graph.nodes.find(entry => entry.id === sourceId);
                 const brief = source?.kind === "prompt" ? source.config.text : node.config.text;
-                if (brief) for (const format of angleFormats(angle)) canonicalParams({ ...node, config: { params: { [format.formatField]: format.format, ...(angle.resolution ? { resolution: angle.resolution } : {}) } } }, cap, [brief, angleContexts[key].prompt].join("\n\n"));
+                if (brief) for (const format of angleFormats(angle)) canonicalParams({ ...node, config: { params: { [format.formatField]: format.format, ...(angle.resolution ? { resolution: angle.resolution } : {}) } } }, cap, [brief, formatPrompts?.[angleFormatKey(format)] ?? angleContexts[key].prompt].join("\n\n"));
             }
         }
         if (node.kind === "asset" && node.config.assetId && (await workflowStore().read<Asset>(`asset:${node.config.assetId}`))?.kind !== "image") throw new WorkflowError("Una imagen de entrada ya no está disponible.");

@@ -8,6 +8,8 @@ import type { ImageTask } from "@/types";
 import type { BrandPaletteColor, BrandSystem, BrandTypography, SocialFormat, SocialProject } from "@/social/types";
 import { brandLogoAssetIds, brandMentionCatalog, brandPalette, brandSaveInput, brandTypography, brandTypographyEntries, DEFAULT_FONT_WEIGHTS, MAX_BRAND_LOGOS, MAX_BRAND_PALETTE_COLORS, MAX_BRAND_REFERENCES, MAX_BRAND_TYPOGRAPHIES } from "@/social/brand";
 import { useImageTasks } from "@/hooks/useImageTasks";
+import { compositionSchema, defaultComposition } from "@/social/composition";
+import { CompositionEditor } from "./CompositionEditor";
 import { BrandReferencesEditor } from "./BrandReferencesEditor";
 import { BrandMentionTextarea } from "./BrandMentionTextarea";
 import { GoogleFontPicker, useGoogleFontPreview, useGoogleFontPreviews } from "./GoogleFontPicker";
@@ -33,7 +35,7 @@ const blankBrand: BrandDraft = {
     headingFont: "Montserrat", headingFontWeight: DEFAULT_FONT_WEIGHTS.heading, headingFontItalic: false, subheadingFont: "Montserrat", subheadingFontWeight: DEFAULT_FONT_WEIGHTS.subheading, subheadingFontItalic: false, bodyFont: "Inter", bodyFontWeight: DEFAULT_FONT_WEIGHTS.body, bodyFontItalic: false, secondaryBodyFont: "Inter", secondaryBodyFontWeight: DEFAULT_FONT_WEIGHTS.secondaryBody, secondaryBodyFontItalic: false,
     paletteColors: [], additionalTypographies: [], voice: "Cercana, clara y profesional",
     visualRules: "Diseño limpio, alto contraste y jerarquía visual clara.",
-    negativePrompt: "", references: [],
+    negativePrompt: "", references: [], composition: defaultComposition,
 };
 const formatLabels: Record<SocialFormat, string> = {
     "post-square": "Post cuadrado", "post-portrait": "Post vertical", story: "Historia", carousel: "Carrusel",
@@ -294,6 +296,8 @@ export function SocialStudio({ onBack }: Props) {
             if (file.size > 64 * 1024 * 1024) throw new Error("El archivo JSON supera 64 MB.");
             const value = JSON.parse(await file.text()) as Partial<BrandSystem> & { logoDataUrl?: string; logoDataUrls?: string[]; referenceImages?: Array<{ name: string; dataUrl: string }> };
             if (value.referenceImages && (!Array.isArray(value.referenceImages) || value.referenceImages.length > MAX_BRAND_REFERENCES)) throw new Error("Demasiadas referencias en el archivo.");
+            const composition = compositionSchema.optional().safeParse(value.composition);
+            if (!composition.success) throw new Error("El archivo contiene valores de composición o márgenes inválidos.");
             const importedReferences: NonNullable<BrandSystem["references"]> = [];
             for (const item of value.referenceImages ?? []) {
                 if (!/^[a-z][a-z0-9_-]{0,39}$/.test(item.name) || importedReferences.some(reference => reference.name === item.name)) throw new Error("Nombre de referencia inválido o duplicado.");
@@ -329,7 +333,7 @@ export function SocialStudio({ onBack }: Props) {
                 subheadingFontWeight: readWeight(value.subheadingFontWeight, DEFAULT_FONT_WEIGHTS.subheading), subheadingFontItalic: value.subheadingFontItalic ?? false,
                 secondaryBodyFont: typeof value.secondaryBodyFont === "string" && value.secondaryBodyFont.trim() ? value.secondaryBodyFont : value.bodyFont!,
                 secondaryBodyFontWeight: readWeight(value.secondaryBodyFontWeight, DEFAULT_FONT_WEIGHTS.secondaryBody), secondaryBodyFontItalic: value.secondaryBodyFontItalic ?? false,
-                paletteColors: importedPaletteColors, additionalTypographies: importedTypographies,
+                paletteColors: importedPaletteColors, additionalTypographies: importedTypographies, composition: composition.data,
                 voice: typeof value.voice === "string" ? value.voice : "",
                 visualRules: typeof value.visualRules === "string" ? value.visualRules : "",
                 negativePrompt: typeof value.negativePrompt === "string" ? value.negativePrompt : "", references: importedReferences,
@@ -540,6 +544,8 @@ export function SocialStudio({ onBack }: Props) {
                                     <p className="mt-2 text-xs leading-5 text-white/40">Cada familia puede tener un peso distinto. Las tipografías adicionales también se envían como instrucciones a la IA.</p>
                                     <p className="mt-3 text-xs leading-5 text-white/40 sm:col-span-2">Busca familias de Google Fonts. La vista previa usa las fuentes seleccionadas; la IA recibe estos roles como instrucciones y puede aproximar la tipografía al generar.</p><label className={`${labelClass} mt-4 sm:col-span-2`}>Voz de marca<textarea className={`${inputClass} min-h-24 resize-y`} maxLength={500} value={brandDraft.voice} onChange={event => updateBrand("voice", event.target.value)} placeholder="¿Cómo habla tu marca?" /></label><label className={`${labelClass} mt-4 sm:col-span-2`}>Reglas visuales<BrandMentionTextarea id="brand-visual-rules" value={brandDraft.visualRules} onChange={value => updateBrand("visualRules", value)} options={mentionOptions} disabled={busy} maxLength={1000} className={`${inputClass} min-h-28 resize-y`} /><span className="mt-2 block text-xs font-normal text-white/40">Escribe <span className="text-white/60">@</span> para insertar textos, colores, referencias de imagen o logos. Usa ↑↓ y Enter para elegir.</span></label>
                                 </div>
+                                <CompositionEditor value={brandDraft.composition} disabled={busy} hasLogo={logoAssetIds.length > 0}
+                                    colors={[previewPrimary, previewSecondary, previewAccent]} onChange={value => updateBrand("composition", value)} />
                                 <label className={labelClass}>Prompt negativo / Prohibiciones<textarea className={`${inputClass} min-h-28 resize-y`} rows={4} maxLength={2000} value={brandDraft.negativePrompt ?? ""} onChange={event => updateBrand("negativePrompt", event.target.value)} placeholder="Ej. No cambiar el logo. No usar degradados. No incluir precios inventados." /><span className="mt-2 block text-xs font-normal text-white/40">Se envían como instrucciones en cada generación. Son indicaciones para la IA, no una garantía automática.</span></label>
 
                             </div>

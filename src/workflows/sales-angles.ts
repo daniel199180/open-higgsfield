@@ -19,10 +19,10 @@ export function angleFormatOptions(cap: ModelCapabilities): Array<{ field: "aspe
     return [...ratios, ...custom, ...sizes].filter((option, index, options) => option.value.toLowerCase() !== "auto" && options.findIndex(other => other.field === option.field && other.value === option.value) === index);
 }
 
-export function anglePrompt(brief: string, angle: SalesAngle, brand?: BrandSystem): string {
+export function anglePrompt(brief: string, angle: SalesAngle, brand?: BrandSystem, format = angle.format): string {
     return [
         brief.trim(),
         `Ángulo de venta: ${angle.text.trim()}. Crea una pieza visual publicitaria que comunique específicamente este ángulo. Conserva el idioma y el texto solicitados. Adapta la composición al formato elegido, con márgenes seguros y sin cortar textos, producto o logo.`,
-        brand ? brandIdentityPrompt(brand) : "",
+        brand ? brandIdentityPrompt(brand, format) : "",
     ].filter(Boolean).join("\n\n");
 }

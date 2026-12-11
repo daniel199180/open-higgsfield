@@ -48,6 +48,8 @@ async function generate(req: NextRequest) {
   }
 
   // ── Build canonical params ────────────────────────────────────────────────
+  const requestedAspect = String(form.get("size_aspect") ?? "").trim();
+  const upstreamAspect = providerImageAspect(imageCaps, requestedAspect);
   const carouselProjectId = String(form.get("social_project_id") ?? "");
   const carouselSlideId = String(form.get("social_slide_id") ?? "");
   if (Boolean(carouselProjectId) !== Boolean(carouselSlideId)) return NextResponse.json({ error: "Indica el carrusel y su diapositiva." }, { status: 400 });
@@ -64,7 +66,7 @@ async function generate(req: NextRequest) {
   if (carouselProjectId) {
     if (!/^[0-9a-f-]{36}$/i.test(carouselProjectId) || !/^[0-9a-f-]{36}$/i.test(carouselSlideId)) return NextResponse.json({ error: "Identificador de carrusel inválido." }, { status: 400 });
     try {
-      const slide = await prepareCarouselSlide(carouselProjectId, carouselSlideId, modelId, String(form.get("size_aspect") ?? "").trim(), String(form.get("size_resolution") ?? ""), imageCaps);
+      const slide = await prepareCarouselSlide(carouselProjectId, carouselSlideId, modelId, requestedAspect, String(form.get("size_resolution") ?? ""), imageCaps);
       prompt = slide.prompt;
       brand = slide.brand;
       character = slide.character;
@@ -77,7 +79,7 @@ async function generate(req: NextRequest) {
     if (!/^[0-9a-f-]{36}$/i.test(brandId)) return NextResponse.json({ error: "Identificador de sistema de diseño inválido." }, { status: 400 });
     brand = await workflowStore().read<BrandSystem>(`brand:${brandId}`);
     if (!brand) return NextResponse.json({ error: "El sistema de diseño ya no está disponible." }, { status: 404 });
-    prompt = [prompt, brandIdentityPrompt(brand)].filter(Boolean).join("\n\n");
+    prompt = [prompt, brandIdentityPrompt(brand, requestedAspect, upstreamAspect)].filter(Boolean).join("\n\n");
   }
   if (!carouselProjectId) {
     try { companyId = await requireCompany(String(form.get("company_id") ?? "") || undefined); }
@@ -110,7 +112,6 @@ async function generate(req: NextRequest) {
 
   fieldValues = withImageQuality(imageCaps, fieldValues);
 
-  const requestedAspect = String(form.get("size_aspect") ?? "").trim();
   const supportedAspects = imageOutputRatios(imageCaps).map(([value]) => value);
   if (requiresImageAspectRatio(imageCaps) && !requestedAspect) {
     return NextResponse.json({ error: "ERR_IMAGE_ASPECT_RATIO_REQUIRED" }, { status: 400 });
@@ -119,7 +120,6 @@ async function generate(req: NextRequest) {
     return NextResponse.json({ error: "ERR_INVALID_IMAGE_ASPECT_RATIO" }, { status: 400 });
   }
 
-  const upstreamAspect = providerImageAspect(imageCaps, requestedAspect);
   if (requestedAspect === "4:5" && upstreamAspect !== requestedAspect) delete fieldValues.aspect_ratio;
   const params: CanonicalParams = {
     model_id: modelId,

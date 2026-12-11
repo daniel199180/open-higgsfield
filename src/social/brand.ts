@@ -1,3 +1,4 @@
+import { compositionPrompt } from "./composition";
 import type { BrandPaletteColor, BrandSystem, BrandTypography } from "./types";
 
 export const MAX_BRAND_LOGOS = 8;
@@ -17,8 +18,8 @@ export interface BrandMentionOption {
 
 /** Whitelist editable fields: persisted timestamps are not accepted by the API. */
 export function brandSaveInput(brand: Omit<BrandSystem, "id" | "createdAt" | "updatedAt"> & { id?: string }) {
-    const { id, name, primaryColor, secondaryColor, accentColor, headingFont, headingFontWeight, headingFontItalic, subheadingFont, subheadingFontWeight, subheadingFontItalic, bodyFont, bodyFontWeight, bodyFontItalic, secondaryBodyFont, secondaryBodyFontWeight, secondaryBodyFontItalic, paletteColors, additionalTypographies, voice, visualRules, negativePrompt, references, logoAssetId, logoAssetIds, logoVectorAssetId } = brand;
-    return { id, name, primaryColor, secondaryColor, accentColor, headingFont, headingFontWeight, headingFontItalic, subheadingFont, subheadingFontWeight, subheadingFontItalic, bodyFont, bodyFontWeight, bodyFontItalic, secondaryBodyFont, secondaryBodyFontWeight, secondaryBodyFontItalic, paletteColors, additionalTypographies, voice, visualRules, negativePrompt, references, logoAssetId, logoAssetIds, logoVectorAssetId };
+    const { id, name, primaryColor, secondaryColor, accentColor, headingFont, headingFontWeight, headingFontItalic, subheadingFont, subheadingFontWeight, subheadingFontItalic, bodyFont, bodyFontWeight, bodyFontItalic, secondaryBodyFont, secondaryBodyFontWeight, secondaryBodyFontItalic, paletteColors, additionalTypographies, voice, visualRules, negativePrompt, composition, references, logoAssetId, logoAssetIds, logoVectorAssetId } = brand;
+    return { id, name, primaryColor, secondaryColor, accentColor, headingFont, headingFontWeight, headingFontItalic, subheadingFont, subheadingFontWeight, subheadingFontItalic, bodyFont, bodyFontWeight, bodyFontItalic, secondaryBodyFont, secondaryBodyFontWeight, secondaryBodyFontItalic, paletteColors, additionalTypographies, voice, visualRules, negativePrompt, composition, references, logoAssetId, logoAssetIds, logoVectorAssetId };
 }
 
 /** Older brands inherit their existing heading/body families without a migration. */
@@ -96,7 +97,7 @@ export function brandLogoAssetIds(brand: Pick<BrandSystem, "logoAssetId" | "logo
     return [...new Set([...(brand.logoAssetIds ?? []), ...(brand.logoAssetId ? [brand.logoAssetId] : [])])];
 }
 
-export function brandIdentityPrompt(brand: BrandSystem): string {
+export function brandIdentityPrompt(brand: BrandSystem, format = "", source = ""): string {
     const logoCount = brandLogoAssetIds(brand).length;
     return [
         `Identidad visual de marca: ${brand.name}.`,
@@ -105,6 +106,7 @@ export function brandIdentityPrompt(brand: BrandSystem): string {
         brand.voice ? `Tono: ${brand.voice}.` : "",
         brand.visualRules ? `Reglas visuales: ${brand.visualRules}.` : "",
         brandMentionPrompt(brand),
+        compositionPrompt(brand.composition, format, source, logoCount > 0),
         ...(brand.references ?? []).map(item => `@${item.name}: imagen de inspiración adjunta y rotulada @${item.name}. Aplica las reglas que la mencionan; no copies sus textos, logos ni la etiqueta de referencia salvo petición explícita.`),
         brand.negativePrompt?.trim() ? `PROHIBICIONES DE MARCA (aplican a toda la pieza):\n${brand.negativePrompt.trim()}` : "",
         logoCount ? `Usa ${logoCount === 1 ? "el logo adjunto" : `los ${logoCount} logos adjuntos`} como referencias visuales de la marca e incorpóralos en el posteo sin inventar otros ni cambiar sus formas, colores o texto. Si se adjunta una hoja de referencias, no reproduzcas sus divisiones ni márgenes.` : "",

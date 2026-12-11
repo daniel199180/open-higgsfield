@@ -43,7 +43,7 @@ export function carouselBriefForSlide(brief: string, position: number): { conten
     return { content: [shared, `CONTENIDO EXCLUSIVO DE ESTA PÁGINA:\n${page}`].filter(Boolean).join("\n\n"), structured: true };
 }
 
-export function carouselPrompt(project: SocialProject, slide: CarouselSlide, brand: BrandSystem): string {
+export function carouselPrompt(project: SocialProject, slide: CarouselSlide, brand: BrandSystem, source = ""): string {
     const slides = project.slides ?? [];
     const position = slides.findIndex(item => item.id === slide.id);
     if (position < 0) throw new Error("La diapositiva no pertenece al carrusel.");
@@ -61,7 +61,7 @@ export function carouselPrompt(project: SocialProject, slide: CarouselSlide, bra
         slide.visualPrompt.trim()
             ? `PROMPT ESPECÍFICO DE ESTA PÁGINA. Sigue estas instrucciones para esta imagen sin mezclar contenido de otras páginas:\n${slide.visualPrompt.trim()}`
             : "Composición clara y legible, adecuada a la función de esta página.",
-        brandIdentityPrompt(brand),
+        brandIdentityPrompt(brand, project.aspectRatio, source),
         slide.sourceTaskId
             ? `La imagen adjunta es la MISMA página del carrusel original en otro formato. Conserva sujetos, producto, objetos, paleta, identidad y mensaje. Recompón la escena para el nuevo lienzo sin estirar ni recortar texto. ${autoCopy ? "Conserva el mensaje y el texto de la referencia sin inventar contenido nuevo." : "Recrea únicamente el texto exacto indicado arriba; no copies letras de la referencia."}`
             : "Mantén los mismos personajes, producto, paleta y estilo de toda la serie. La imagen de referencia, si existe, sirve para identidad visual, NO para copiar su texto. Recompón el diseño para este lienzo, con márgenes seguros y texto legible.",

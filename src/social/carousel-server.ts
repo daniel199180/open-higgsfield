@@ -1,16 +1,17 @@
 import "server-only";
 import { workflowStore } from "@/workflows/store";
 import { WorkflowError } from "@/workflows/types";
+import { providerImageAspect } from "@/models/capabilities/image-helpers";
 import { carouselPrompt } from "./carousel";
 import { brandImageAssetIds } from "./brand";
 import { characterIdentityPrompt } from "./characters";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import type { BrandSystem, SocialProject } from "./types";
 
-export function finalCarouselPrompt(project: SocialProject, slideId: string, brand: BrandSystem) {
+export function finalCarouselPrompt(project: SocialProject, slideId: string, brand: BrandSystem, model?: ImageModelCapability) {
     const slide = project.slides?.find(item => item.id === slideId);
     if (!slide) throw new WorkflowError("No se encontró la diapositiva.", 404);
-    return [carouselPrompt(project, slide, brand), project.character ? characterIdentityPrompt(project.character) : ""].filter(Boolean).join("\n\n");
+    return [carouselPrompt(project, slide, brand, model && providerImageAspect(model, project.aspectRatio ?? "")), project.character ? characterIdentityPrompt(project.character) : ""].filter(Boolean).join("\n\n");
 }
 
 /** Validate the exact prompt and inputs that will be sent for every page. */
@@ -18,7 +19,7 @@ export function validateCarouselProject(project: SocialProject, brand: BrandSyst
     const promptMax = model.prompt_max ?? 10_000;
     const slides = project.slides ?? [];
     const longest = slides.reduce<{ length: number; index: number }>((current, slide, index) => {
-        const length = finalCarouselPrompt(project, slide.id, brand).length;
+        const length = finalCarouselPrompt(project, slide.id, brand, model).length;
         return length > current.length ? { length, index } : current;
     }, { length: 0, index: 0 });
     if (longest.length > promptMax) {
@@ -39,7 +40,7 @@ export async function prepareCarouselSlide(projectId: string, slideId: string, m
     const brand = await store.read<BrandSystem>(`brand:${project.brandId}`);
     if (!brand) throw new WorkflowError("El sistema de diseño ya no está disponible.", 409);
     validateCarouselProject(project, brand, model);
-    return { prompt: finalCarouselPrompt(project, slideId, brand), brand, character: project.character, companyId: project.companyId };
+    return { prompt: finalCarouselPrompt(project, slideId, brand, model), brand, character: project.character, companyId: project.companyId };
 }
 
 export async function attachCarouselTask(projectId: string, slideId: string, taskId: string) {

@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
+import { defaultComposition } from "../src/social/composition";
 import { brandSaveInput } from "../src/social/brand";
 
 test("design systems persist references and prohibitions, validate mentions, and update existing brands", async t => {
@@ -29,9 +30,18 @@ test("design systems persist references and prohibitions, validate mentions, and
     const saved = (await created.json()).brand;
     assert.equal(saved.subheadingFont, draft.headingFont);
     assert.equal(saved.secondaryBodyFont, draft.bodyFont);
+    assert.equal(saved.composition, undefined);
+    const composition = structuredClone(defaultComposition);
+    composition.margins["9:16"].left = 13;
+    assert.equal((await post({ ...draft, composition: { ...composition, alignment: "invalid" } })).status, 400);
+    const styled = await post(brandSaveInput({ ...saved, composition }));
+    assert.equal(styled.status, 200);
+    Object.assign(saved, (await styled.json()).brand);
+    assert.deepEqual(saved.composition, composition);
     const duplicatedResponse = await command({ action: "duplicate-brand", id: saved.id });
     assert.equal(duplicatedResponse.status, 201);
     const duplicated = (await duplicatedResponse.json()).brand;
+    assert.deepEqual(duplicated.composition, composition);
     assert.notEqual(duplicated.id, saved.id);
     assert.equal(duplicated.name, "Prueba (copia)");
     assert.deepEqual(duplicated.references, saved.references);
@@ -61,10 +71,13 @@ test("design systems persist references and prohibitions, validate mentions, and
     assert.equal((await post({ ...draft, references: [{ name: "<script>", assetId: image.id }] })).status, 400);
     assert.equal((await post({ ...draft, negativePrompt: "x".repeat(2001) })).status, 400);
     // An older client omitting the new fields must not erase them.
-    const legacy = brandSaveInput(saved); delete legacy.references; delete legacy.negativePrompt; delete legacy.subheadingFont; delete legacy.secondaryBodyFont;
+    const legacy = brandSaveInput(saved); delete legacy.composition; delete legacy.references; delete legacy.negativePrompt; delete legacy.subheadingFont; delete legacy.secondaryBodyFont;
     assert.equal((await post(legacy)).status, 200);
     const reloaded = await GET(new NextRequest("http://localhost:3000/api/social", { headers }));
     const brand = (await reloaded.json()).brands.find((item: { id: string }) => item.id === saved.id);
+    assert.deepEqual(brand.composition, composition);
+    const disabled = await post(brandSaveInput({ ...brand, composition: { ...composition, enabled: false } }));
+    assert.deepEqual((await disabled.json()).brand.composition, { ...composition, enabled: false });
     assert.deepEqual(brand.references, draft.references); assert.equal(brand.negativePrompt, draft.negativePrompt);
     assert.equal(brand.subheadingFont, "Oswald"); assert.equal(brand.secondaryBodyFont, "Lora");
     assert.equal((await post({ ...draft, subheadingFont: "" })).status, 400);

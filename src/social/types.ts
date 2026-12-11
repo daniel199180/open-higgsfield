@@ -23,6 +23,7 @@ export interface BrandSystem {
     voice: string;
     visualRules: string;
     negativePrompt?: string;
+    composition?: import("./composition").Composition;
     references?: Array<{ assetId: string; name: string }>;
     logoAssetId?: string;
     logoAssetIds?: string[];

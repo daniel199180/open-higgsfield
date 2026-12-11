@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { compositionSchema } from "@/social/composition";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
@@ -32,6 +33,7 @@ const brandSchema = z.object({
     additionalTypographies: z.array(z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(80), family: z.string().trim().min(1).max(80), weight: z.number().int().min(100).max(900), italic: z.boolean().optional() }).strict()).max(MAX_BRAND_TYPOGRAPHIES).optional(),
     voice: z.string().trim().max(500),
     visualRules: z.string().trim().max(1000),
+    composition: compositionSchema.optional(),
     negativePrompt: z.string().trim().max(2000).optional(),
     references: z.array(z.object({ assetId: z.uuid(), name: z.string().trim().regex(/^[a-z][a-z0-9_-]{0,39}$/) }).strict()).max(MAX_BRAND_REFERENCES).optional(),
     logoAssetId: z.uuid().optional(),
@@ -103,6 +105,7 @@ export async function POST(req: NextRequest) {
                 if (!previous && [...docs.keys()].filter(key => key.startsWith("brand:")).length >= 50) throw new WorkflowError("Alcanzaste el límite de sistemas de diseño.", 409);
                 const now = Date.now();
                 const brand: BrandSystem = { ...input.brand, references, paletteColors, additionalTypographies, negativePrompt: input.brand.negativePrompt ?? previous?.negativePrompt ?? "", logoAssetIds, logoAssetId: logoAssetIds[0], id: previous?.id ?? crypto.randomUUID(), createdAt: previous?.createdAt ?? now, updatedAt: now };
+                brand.composition = input.brand.composition ?? previous?.composition;
                 brand.subheadingFont = input.brand.subheadingFont ?? previous?.subheadingFont ?? input.brand.headingFont;
                 brand.secondaryBodyFont = input.brand.secondaryBodyFont ?? previous?.secondaryBodyFont ?? input.brand.bodyFont;
                 brand.headingFontWeight = input.brand.headingFontWeight ?? previous?.headingFontWeight ?? 700;

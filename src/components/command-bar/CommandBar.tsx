@@ -775,7 +775,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             if (mode === "video" && selectedCharacter && selectedBrand && brandLogoAssetIds(selectedBrand).length > 0) {
                 throw new Error("Este modelo de video no puede recibir a la vez todas las fotos del personaje y los logos de marca. Genera primero una imagen con ambos y úsala como fotograma inicial.");
             }
-            const brandPrompt = selectedBrand ? brandIdentityPrompt(selectedBrand) : "";
+            const brandPrompt = selectedBrand && mode === "video" ? brandIdentityPrompt(selectedBrand, videoSettings.aspectRatio || videoSettings.size) : "";
             const finalPrompt = [data.prompt, brandPrompt].filter(Boolean).join("\n\n");
             const promptMax = mode === "video" ? (videoModel.prompt_max ?? 2500) : (imageModel.prompt_max ?? 10000);
             if ((mode === "video" ? finalPrompt : data.prompt).length > promptMax) {

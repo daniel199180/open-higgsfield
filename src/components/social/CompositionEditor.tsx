@@ -84,8 +84,9 @@ function Diagram({ settings, format, colors, hasLogo, change }: {
 
 export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }: Props) {
     const [format, setFormat] = useState<CompositionFormat>("1:1");
+    // Legacy brands preview the defaults. Only an edit or opt-in writes them to the draft.
     const settings = value ?? defaultComposition;
-    const enabled = !!value?.enabled;
+    const enabled = value?.enabled ?? false;
     const margins = settings.margins[format];
     function updateMargins(next: Margins) {
         onChange({ ...settings, margins: { ...settings.margins, [format]: next } });
@@ -94,7 +95,7 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
         updateMargins({ ...margins, [edge]: percent });
     }
 
-    return <fieldset disabled={disabled} aria-label="Composición y espaciado" className="min-w-0 space-y-4 disabled:pointer-events-none">
+    return <fieldset id="brand-composition" tabIndex={-1} disabled={disabled} aria-label="Composición y espaciado" className="min-w-0 scroll-mt-24 space-y-4 disabled:pointer-events-none">
         <div className="flex items-center gap-3">
             <span className="text-xs font-semibold text-[#ff4d4d]">06</span>
             <h4 className="text-sm font-semibold">Composición y espaciado</h4>
@@ -106,7 +107,7 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
             </label>
         </div>
         <p className="text-xs leading-5 text-white/60">Define cuánto espacio dejar entre el borde y los textos, logos y botones. Los fondos pueden cubrir todo el lienzo.</p>
-        {enabled && <>
+        <div className="space-y-4">
             <div className="rounded-2xl border border-white/10 bg-white/[.025] p-3 sm:p-4">
                 <div className="grid grid-cols-4 gap-1" role="group" aria-label="Formato de los márgenes">
                     {formats.map(option => <button type="button" key={option} onClick={() => setFormat(option)} aria-pressed={option === format}
@@ -123,6 +124,11 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
                         onClick={() => updateMargins(defaultComposition.margins[format])}><RotateCcw size={12} />Restablecer {format}</button>
                 </div>
                 <p className="mt-2 text-xs leading-5 text-white/55">Arrastra las guías o ajusta los márgenes de este formato. Las guías solo aparecen en esta vista.</p>
+                {!enabled && <p className="mt-3 rounded-xl border border-cyan-200/15 bg-cyan-200/5 px-3 py-2 text-xs leading-5 text-cyan-100">
+                    {value
+                        ? "Composición desactivada. Puedes editar las medidas. Para usarlas al generar, marca Activar y guarda los cambios."
+                        : "Estos márgenes son sugeridos. Ajusta un valor o marca Activar y guarda los cambios para aplicarlos a esta marca."}
+                </p>}
                 <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3">
                     {edges.map(edge => <label key={edge} className="min-w-0 text-xs text-white/75">
                         <span className="flex justify-between">{sides[edge]}<span className="font-semibold tabular-nums text-white">{margins[edge]}%</span></span>
@@ -143,6 +149,6 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
                 </label>)}
             </div>
             <p className="text-xs leading-5 text-white/55">{!hasLogo && "La posición del logo se aplica al añadir uno. "}Para otras proporciones se usa un formato similar. La IA recibe estas medidas como instrucciones y puede aproximarlas.</p>
-        </>}
+        </div>
     </fieldset>;
 }

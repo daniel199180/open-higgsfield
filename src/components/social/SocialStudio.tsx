@@ -498,8 +498,25 @@ export function SocialStudio({ onBack }: Props) {
                             <p className="mt-3 px-2 text-xs leading-5 text-white/35">Esta muestra representa la dirección visual de la marca; las imágenes finales las genera el modelo elegido.</p>
                         </div>
 
-                        <form id="brand-editor" onSubmit={saveBrand} className="overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0d0d]">
-                            <div className="border-b border-white/10 px-5 py-6 sm:px-7"><div className="flex items-start justify-between gap-4"><div><p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.17em] text-[#ff4d4d]">{brandDraft.id ? "Sistema existente" : "Nuevo sistema"}</p><h3 className="text-xl font-semibold tracking-tight">{brandDraft.id ? "Edita tu identidad" : "Construye tu identidad"}</h3><p className="mt-1 text-sm text-white/45">Cada detalle ayuda a mantener la coherencia en tus creaciones.</p></div><Palette className="mt-1 shrink-0 text-[#ff4d4d]" size={21} /></div></div>
+                        <form id="brand-editor" onSubmit={saveBrand} className="scroll-mt-20 overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0d0d]">
+                            <div className="border-b border-white/10 px-5 py-6 sm:px-7">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.17em] text-[#ff4d4d]">{brandDraft.id ? "Sistema existente" : "Nuevo sistema"}</p>
+                                        <h3 className="text-xl font-semibold tracking-tight">{brandDraft.id ? "Edita tu identidad" : "Construye tu identidad"}</h3>
+                                        <p className="mt-1 text-sm text-white/45">Cada detalle ayuda a mantener la coherencia en tus creaciones.</p>
+                                    </div>
+                                    <Palette className="mt-1 shrink-0 text-[#ff4d4d]" size={21} />
+                                </div>
+                                <button type="button" aria-controls="brand-composition" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-xs font-medium text-white/85 hover:border-[#ff4d4d]/60"
+                                    onClick={() => {
+                                        const section = document.getElementById("brand-composition");
+                                        section?.focus({ preventScroll: true });
+                                        section?.scrollIntoView({ behavior: "smooth" });
+                                    }}>
+                                    <span className="text-[#ff4d4d]">06</span> Composición y espaciado · Márgenes ↓
+                                </button>
+                            </div>
                             <div className="space-y-7 p-5 sm:p-7">
                                 <div>
                                     <div className="mb-4 flex items-center gap-3"><span className="text-xs font-semibold text-[#ff4d4d]">01</span><h4 className="text-sm font-semibold">Logos de referencia</h4><span className="h-px flex-1 bg-white/10" /></div>
@@ -544,7 +561,7 @@ export function SocialStudio({ onBack }: Props) {
                                     <p className="mt-2 text-xs leading-5 text-white/40">Cada familia puede tener un peso distinto. Las tipografías adicionales también se envían como instrucciones a la IA.</p>
                                     <p className="mt-3 text-xs leading-5 text-white/40 sm:col-span-2">Busca familias de Google Fonts. La vista previa usa las fuentes seleccionadas; la IA recibe estos roles como instrucciones y puede aproximar la tipografía al generar.</p><label className={`${labelClass} mt-4 sm:col-span-2`}>Voz de marca<textarea className={`${inputClass} min-h-24 resize-y`} maxLength={500} value={brandDraft.voice} onChange={event => updateBrand("voice", event.target.value)} placeholder="¿Cómo habla tu marca?" /></label><label className={`${labelClass} mt-4 sm:col-span-2`}>Reglas visuales<BrandMentionTextarea id="brand-visual-rules" value={brandDraft.visualRules} onChange={value => updateBrand("visualRules", value)} options={mentionOptions} disabled={busy} maxLength={1000} className={`${inputClass} min-h-28 resize-y`} /><span className="mt-2 block text-xs font-normal text-white/40">Escribe <span className="text-white/60">@</span> para insertar textos, colores, referencias de imagen o logos. Usa ↑↓ y Enter para elegir.</span></label>
                                 </div>
-                                <CompositionEditor value={brandDraft.composition} disabled={busy} hasLogo={logoAssetIds.length > 0}
+                                <CompositionEditor key={brandDraft.id ?? "new"} value={brandDraft.composition} disabled={busy} hasLogo={logoAssetIds.length > 0}
                                     colors={[previewPrimary, previewSecondary, previewAccent]} onChange={value => updateBrand("composition", value)} />
                                 <label className={labelClass}>Prompt negativo / Prohibiciones<textarea className={`${inputClass} min-h-28 resize-y`} rows={4} maxLength={2000} value={brandDraft.negativePrompt ?? ""} onChange={event => updateBrand("negativePrompt", event.target.value)} placeholder="Ej. No cambiar el logo. No usar degradados. No incluir precios inventados." /><span className="mt-2 block text-xs font-normal text-white/40">Se envían como instrucciones en cada generación. Son indicaciones para la IA, no una garantía automática.</span></label>
 

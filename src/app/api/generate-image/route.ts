@@ -6,7 +6,7 @@ import { generationEndpoint } from "@/lib/generation-request";
 import { normalizeImageReference } from "@/lib/media-upload";
 import { NextRequest, NextResponse } from "next/server";
 import { getImageAdapter } from "@/models/adapters/image";
-import { getEditVariant, getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
+import { getEditVariant, imageOutputRatios, providerImageAspect, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
 import { findCapability } from "@/providers/catalog";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import { saveInputLocally } from "@/lib/upload";
@@ -111,7 +111,7 @@ async function generate(req: NextRequest) {
   fieldValues = withImageQuality(imageCaps, fieldValues);
 
   const requestedAspect = String(form.get("size_aspect") ?? "").trim();
-  const supportedAspects = getImageAspectRatios(imageCaps).map(([value]) => value);
+  const supportedAspects = imageOutputRatios(imageCaps).map(([value]) => value);
   if (requiresImageAspectRatio(imageCaps) && !requestedAspect) {
     return NextResponse.json({ error: "ERR_IMAGE_ASPECT_RATIO_REQUIRED" }, { status: 400 });
   }
@@ -119,10 +119,12 @@ async function generate(req: NextRequest) {
     return NextResponse.json({ error: "ERR_INVALID_IMAGE_ASPECT_RATIO" }, { status: 400 });
   }
 
+  const upstreamAspect = providerImageAspect(imageCaps, requestedAspect);
+  if (requestedAspect === "4:5" && upstreamAspect !== requestedAspect) delete fieldValues.aspect_ratio;
   const params: CanonicalParams = {
     model_id: modelId,
     prompt,
-    aspect_ratio: requestedAspect,
+    aspect_ratio: upstreamAspect,
     resolution: String(form.get("size_resolution") ?? imageCaps.size_ui?.default_resolution ?? ""),
     seed: Number.isFinite(Number(fieldValues.seed)) ? Number(fieldValues.seed) : undefined,
     field_values: fieldValues,
@@ -205,7 +207,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params,
       media,
-      reuseState: { ...chat, fieldValues, slotLocalUrls, original_prompt: originalPrompt },
+      reuseState: { ...chat, ...(requestedAspect === "4:5" ? { output_aspect_ratio: requestedAspect } : {}), fieldValues, slotLocalUrls, original_prompt: originalPrompt },
     });
     if (carouselProjectId) await attachCarouselTask(carouselProjectId, carouselSlideId, taskId);
     return NextResponse.json({ task_id: taskId });

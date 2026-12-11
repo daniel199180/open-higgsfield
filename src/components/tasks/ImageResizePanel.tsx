@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Download, Eraser, Loader2, WandSparkles } from "lucide-react";
 import { IMAGE_CAPABILITIES_LIST, type ImageModelCapability } from "@/models/capabilities/image";
+import { imageOutputRatios } from "@/models/capabilities/image-helpers";
 import { revalidateImageTasks } from "@/hooks/useImageTasks";
 
 interface ImageResizePanelProps {
@@ -14,15 +15,8 @@ interface ImageResizePanelProps {
   prompt?: string;
 }
 
-function supportedFormats(model: ImageModelCapability): string[] {
-  const raw = model.size_ui?.aspect_ratios.map(({ w, h }) => `${w}:${h}`)
-    ?? model.custom_fields.find((field) => field.id === "aspect_ratio" && field.type === "select")?.options?.map((option) => {
-      const match = option.match(/_(\d+)_(\d+)$/);
-      return match ? `${match[1]}:${match[2]}` : option;
-    })
-    ?? (model.aspect_ratio ? model.aspect_ratio.options?.map(([, value]) => value) : [])
-    ?? [];
-  return [...new Set(raw.filter((ratio) => /^\d+:\d+$/.test(ratio)))];
+function supportedFormats(model: ImageModelCapability) {
+  return imageOutputRatios(model).filter(([ratio]) => /^\d+:\d+$/.test(ratio));
 }
 
 function FormatIcon({ ratio }: { ratio: string }) {
@@ -88,7 +82,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
   }
 
   const compatibleModels = IMAGE_CAPABILITIES_LIST.filter((model) =>
-    model.media_slots.some((slot) => slot.kind === "image") && supportedFormats(model).length > 0
+    model.media_slots.some((slot) => slot.kind === "image")
   );
   const [modelId, setModelId] = useState(() =>
     compatibleModels.some((model) => model.id === sourceModelId) ? sourceModelId! : compatibleModels[0]?.id ?? ""
@@ -223,18 +217,18 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
 
         <p className="mt-4 text-xs font-semibold text-white/75">Formatos de salida</p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Formatos de salida">
-          {modelFormats.map((format) => {
+          {modelFormats.map(([format, label]) => {
             const selected = formats.includes(format);
             return <button
               key={format}
               type="button"
-              aria-label={`Formato ${format}`}
+              aria-label={`Formato ${label}`}
               aria-pressed={selected}
               disabled={busy}
               onClick={() => toggleFormat(format)}
               className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm transition-colors disabled:opacity-50 ${selected ? "border-[#ff4d4d] bg-[#ff4d4d]/10 text-[#ff4d4d]" : "border-white/15 bg-white/[.03] text-white/75 hover:border-white/35"}`}
             >
-              {selected && <Check className="h-3.5 w-3.5" />}<FormatIcon ratio={format} />{format}
+              {selected && <Check className="h-3.5 w-3.5" />}<FormatIcon ratio={format} />{label}
             </button>;
           })}
         </div>

@@ -57,8 +57,10 @@ export class FluxAdapter extends ModelAdapter {
                 const ar = caps.size_ui.aspect_ratios.find((a) => a.id === sizeAspect) ?? caps.size_ui.aspect_ratios[0];
                 const res = caps.size_ui.resolutions.find((r) => r.id === sizeResolution) ?? caps.size_ui.resolutions[0];
                 if (ar && res) {
-                    const w = Math.round((res.base * ar.w) / Math.max(ar.w, ar.h));
-                    const h = Math.round((res.base * ar.h) / Math.max(ar.w, ar.h));
+                    // A 4:5 canvas can fit both dimensions on the 32-pixel grid.
+                    const scale = ar.id === "4:5" ? Math.floor(res.base / (5 * 32)) * 32 : res.base / Math.max(ar.w, ar.h);
+                    const w = Math.round(scale * ar.w);
+                    const h = Math.round(scale * ar.h);
                     // Turbo uses "image_size.width", Pro uses "width"
                     setNested(payload, caps.size_ui.width_field.replace(/__/g, "."), w);
                     setNested(payload, caps.size_ui.height_field.replace(/__/g, "."), h);

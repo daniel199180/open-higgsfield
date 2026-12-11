@@ -2,6 +2,7 @@
  * Frontend helper functions for image capabilities.
  * Derive UI-friendly data shapes from ImageModelCapability.
  */
+import { closestEditRatio } from "@/lib/openrouter-edit-models";
 import type { ImageModelCapability } from "./image";
 import type { MediaSlotCapability } from "./types";
 
@@ -57,6 +58,19 @@ export function getImageAspectRatios(caps: ImageModelCapability): [string, strin
     return caps.aspect_ratio !== false
         ? (caps.aspect_ratio.options?.map(([label, value]) => [value, label]) ?? [])
         : [];
+}
+
+/** Renderable formats include the centered crop offered by the studio. */
+export function imageOutputRatios(caps: ImageModelCapability): [string, string][] {
+    const native = getImageAspectRatios(caps);
+    return native.some(([ratio]) => ratio === "4:5") ? native : [...native, ["4:5", "4:5 (recorte centrado)"]];
+}
+
+/** The upstream request and price quote must use a value from the provider's catalog. */
+export function providerImageAspect(caps: ImageModelCapability, selected: string): string {
+    if (selected !== "4:5") return selected;
+    const native = getImageAspectRatios(caps).map(([value]) => value);
+    return closestEditRatio(native, 4, 5) || (native.includes("auto") ? "auto" : "");
 }
 
 /** A format is mandatory only when the upstream model explicitly exposes it. */

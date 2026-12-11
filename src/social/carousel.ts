@@ -1,3 +1,4 @@
+import { imageOutputRatios, requiresImageAspectRatio } from "@/models/capabilities/image-helpers";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import type { BrandSystem, CarouselSlide, SocialProject } from "./types";
 import { brandIdentityPrompt } from "./brand";
@@ -11,13 +12,8 @@ export function carouselRoles(count: number): string[] {
 }
 
 export function imageRatios(model: ImageModelCapability): string[] {
-    if (model.size_ui) return model.size_ui.aspect_ratios.map(({ w, h }) => `${w}:${h}`);
-    const field = model.custom_fields?.find(item => item.id === "aspect_ratio" && item.type === "select");
-    if (field?.options?.length) return field.options.map(option => {
-        const match = option.match(/_(\d+)_(\d+)$/);
-        return match ? `${match[1]}:${match[2]}` : option;
-    });
-    return model.aspect_ratio !== false ? (model.aspect_ratio.options?.map(([, value]) => value) ?? []) : [];
+    // An empty list denotes an unrestricted automatic model in saved projects.
+    return requiresImageAspectRatio(model) ? imageOutputRatios(model).map(([value]) => value) : [];
 }
 
 export function imageResolutions(model: ImageModelCapability): string[] {

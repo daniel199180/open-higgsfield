@@ -44,7 +44,7 @@ export const IMAGE_CAPABILITIES: Record<string, ImageModelCapability> = {
             width_field: "width", height_field: "height",
             aspect_ratios: [
                 { id: "1:1", w: 1, h: 1 }, { id: "16:9", w: 16, h: 9 }, { id: "9:16", w: 9, h: 16 },
-                { id: "4:3", w: 4, h: 3 }, { id: "3:4", w: 3, h: 4 }, { id: "3:2", w: 3, h: 2 },
+                { id: "4:3", w: 4, h: 3 }, { id: "3:4", w: 3, h: 4 }, { id: "4:5", w: 4, h: 5 }, { id: "3:2", w: 3, h: 2 },
                 { id: "2:3", w: 2, h: 3 }, { id: "2:1", w: 2, h: 1 }, { id: "1:2", w: 1, h: 2 },
             ],
             resolutions: [{ id: "1k", base: 1024 }, { id: "1.5k", base: 1440 }],
@@ -72,7 +72,7 @@ export const IMAGE_CAPABILITIES: Record<string, ImageModelCapability> = {
             width_field: "image_size__width", height_field: "image_size__height",
             aspect_ratios: [
                 { id: "1:1", w: 1, h: 1 }, { id: "16:9", w: 16, h: 9 }, { id: "9:16", w: 9, h: 16 },
-                { id: "4:3", w: 4, h: 3 }, { id: "3:4", w: 3, h: 4 }, { id: "3:2", w: 3, h: 2 },
+                { id: "4:3", w: 4, h: 3 }, { id: "3:4", w: 3, h: 4 }, { id: "4:5", w: 4, h: 5 }, { id: "3:2", w: 3, h: 2 },
                 { id: "2:3", w: 2, h: 3 }, { id: "2:1", w: 2, h: 1 }, { id: "1:2", w: 1, h: 2 },
             ],
             resolutions: [{ id: "1k", base: 1024 }, { id: "2k", base: 2048 }],

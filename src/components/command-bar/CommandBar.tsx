@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ChevronDown, History, Layers3, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
@@ -12,8 +12,8 @@ import { z } from "zod";
 import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
 import { IMAGE_CAPABILITIES } from "@/models/capabilities/image";
 import type { ImageModelCapability } from "@/models/capabilities/image";
-import { getEditVariant, getImageAspectRatios, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
-import { getVideoOverrides, getDurations, getAspectRatios, getResolutionVariants, hasAttachments as videoHasAttachments } from "@/models/capabilities/video-helpers";
+import { getEditVariant, imageOutputRatios, providerImageAspect, requiresImageAspectRatio, withImageQuality } from "@/models/capabilities/image-helpers";
+import { getVideoOverrides, getDurations, getAspectRatios, getSizes, hasAttachments as videoHasAttachments } from "@/models/capabilities/video-helpers";
 import type { AttachmentRole } from "@/models/capabilities/video-helpers";
 import type { MediaSlotCapability } from "@/models/capabilities/types";
 import { hasActiveModelApi } from "@/lib/model-availability";
@@ -28,13 +28,11 @@ import { remapSlotFilesOnModelSwitch, remapVideoAttachmentsOnModelSwitch } from 
 
 import { VideoModelPill } from "@/components/command-bar/VideoModelPill";
 import { ImageModelPill } from "@/components/command-bar/ImageModelPill";
-import { DurationPill } from "@/components/command-bar/DurationPill";
+import { ControlChoices } from "./ControlChoices";
+import { ModelFields } from "./ModelFields";
 import { AspectRatioPill } from "@/components/command-bar/AspectRatioPill";
-import { ResolutionPill } from "@/components/command-bar/ResolutionPill";
 import { TogglePill } from "@/components/command-bar/TogglePill";
-import { ControlsPill } from "@/components/command-bar/ControlsPill";
 import { VideoControlsPill } from "@/components/command-bar/VideoControlsPill";
-import { VideoResolutionPill } from "@/components/command-bar/VideoResolutionPill";
 import { AttachmentButton } from "@/components/command-bar/AttachmentButton";
 import { ImageAttachmentButton } from "@/components/command-bar/ImageAttachmentButton";
 import { GenerationPrice } from "@/components/studio/GenerationPrice";
@@ -45,7 +43,6 @@ import type { Character } from "@/social/types";
 import type { BrandSystem } from "@/social/types";
 import type { SocialProject } from "@/social/types";
 import { brandIdentityPrompt, brandLogoAssetIds, brandImageAssetIds } from "@/social/brand";
-import { PillPopover } from "@/components/command-bar/PillPopover";
 import { StudioModePill, type StudioMode } from "@/components/studio/StudioModePill";
 import { GenerationChats, chatCommand, type ChatReference, type ChatView } from "./GenerationChats";
 import type { ChatTurn } from "@/lib/generation-chats";
@@ -108,7 +105,6 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const [carouselSlideCount, setCarouselSlideCount] = useState(5);
     const [carouselSlidePrompts, setCarouselSlidePrompts] = useState<string[]>(() => Array.from({ length: 5 }, () => ""));
     const [openCarouselPromptIndex, setOpenCarouselPromptIndex] = useState<number | null>(0);
-    const [carouselCountOpen, setCarouselCountOpen] = useState(false);
     const [chatView, setChatView] = useState<ChatView>("compose");
     const [activeChat, setActiveChat] = useState<{id: string; title: string} | null>(null);
     const [chatReference, setChatReference] = useState<ChatReference | null>(null);
@@ -497,7 +493,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         // An error from the previous model must not survive a capability change.
         setApiError(null);
         setApiErrorDetail(null);
-        const aspectOptions = getImageAspectRatios(nextModel).map(([value]) => value);
+        const aspectOptions = imageOutputRatios(nextModel).map(([value]) => value);
         setSelectedImageFormats((current) => {
             const supported = current.filter((ratio) => aspectOptions.includes(ratio));
             if (supported.length) return nextSlots.some((slot) => slot.kind === "image") ? supported : supported.slice(0, 1);
@@ -508,7 +504,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 ?? (nextModel.aspect_ratio !== false ? nextModel.aspect_ratio.default?.[1] : undefined);
             const defaultAspect = configuredDefault && aspectOptions.includes(configuredDefault)
                 ? configuredDefault
-                : aspectOptions[0];
+                : requiresImageAspectRatio(nextModel) ? aspectOptions[0] : undefined;
             return defaultAspect ? [defaultAspect] : [];
         });
         // Preserve field values for fields that exist in both old and new model (same id + type)
@@ -574,15 +570,12 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         if (fallback) handleImageModelChange(fallback.id);
     }, [mode, imageModelId, handleImageModelChange]);
 
-    // Count extra controls for image mode
     const generationFields = withImageQuality(imageModel, imageFieldValues);
-    const imageControlCount = (imageModel.custom_fields ?? []).filter(
-        (f) => !(f.type === "checkbox" && f.id.includes("prompt"))
-            && !(f.id.toLowerCase().includes("width") || f.id.toLowerCase().includes("height"))
-            && f.id !== "aspect_ratio"
-            && f.id !== "resolution"
-    ).length;
-
+    const videoResolutions = videoModel.resolution_variant ? videoModel.resolution_variant.options ?? [] : [];
+    const activeVariant = videoVariantId || videoResolutions[0];
+    const durations = getDurations(videoModel, activeVariant);
+    const videoRatios = getAspectRatios(videoModel, activeVariant) ?? [];
+    const videoSizes = getSizes(videoModel, activeVariant) ?? [];
     // Custom dimension fields for AspectRatioPill
     const widthField = imageModel.custom_fields?.find(f => f.id.toLowerCase().includes("width"));
     const heightField = imageModel.custom_fields?.find(f => f.id.toLowerCase().includes("height"));
@@ -595,8 +588,14 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         defaultHeight: Number(heightField.default) || 768,
     } : null;
 
+    const imageFields = imageModel.custom_fields.filter(field =>
+        !(field.id === "aspect_ratio" && field.type === "select" && field.options?.length)
+        && !(field.id === "resolution" && field.type === "select" && field.options?.length)
+        && !(mode === "image" && imageCustomFields && (field === widthField || field === heightField))
+    );
+
     // Unified aspect ratios
-    const imageRatios = getImageAspectRatios(imageModel);
+    const imageRatios = imageOutputRatios(imageModel);
     const sizeAspect = selectedImageFormats[0] ?? "";
     const selectedExtraFormatCount = Math.max(0, selectedImageFormats.length - 1);
 
@@ -604,7 +603,6 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         setCarouselSlideCount(count);
         setCarouselSlidePrompts(current => Array.from({ length: count }, (_, index) => current[index] ?? ""));
         setOpenCarouselPromptIndex(current => current === null ? 0 : Math.min(current, count - 1));
-        setCarouselCountOpen(false);
     };
 
     // Unified resolutions
@@ -1244,27 +1242,15 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                         onModelChange={handleVideoModelChange}
                                         attachments={attachments}
                                     />
-                                    {getDurations(videoModel).length > 0 && (
-                                        <DurationPill
-                                            durations={getDurations(videoModel)}
-                                            value={videoSettings.duration}
-                                            onChange={(d) => setVideoSettings((s) => ({ ...s, duration: d }))}
-                                        />
-                                    )}
-                                    {(getResolutionVariants(videoModel)?.length ?? 0) > 0 && (
-                                        <VideoResolutionPill
-                                            options={getResolutionVariants(videoModel)!.map((variant) => variant.label)}
-                                            value={videoVariantId}
-                                            onChange={(variant) => handleVideoModelChange(videoModelId, variant)}
-                                        />
-                                    )}
-                                    {(getAspectRatios(videoModel)?.length ?? 0) > 0 && !attachments.some(a => a.kind === "image") && (
-                                        <AspectRatioPill
-                                            ratios={getAspectRatios(videoModel)!}
-                                            value={videoSettings.aspectRatio}
-                                            onChange={(r) => setVideoSettings((s) => ({ ...s, aspectRatio: r }))}
-                                        />
-                                    )}
+                                    {durations.length > 0 && <ControlChoices label="Duración" options={durations.map(d => [d, d + " s"])}
+                                        selected={[videoSettings.duration]} onSelect={duration => setVideoSettings(s => ({ ...s, duration }))} />}
+                                    {videoResolutions.length > 0 && <ControlChoices label="Resolución" options={videoResolutions.map(v => [v, v])}
+                                        selected={[activeVariant ?? ""]} onSelect={v => handleVideoModelChange(videoModelId, v)} />}
+                                    {videoSizes.length > 0 && <ControlChoices label="Tamaño del video" options={videoSizes.map(([label, id]) => [id, label])}
+                                        selected={[videoSettings.size]} onSelect={size => setVideoSettings(s => ({ ...s, size }))} />}
+                                    {videoRatios.length > 0 && <AspectRatioPill ratios={videoRatios.map(([label, id]) => [id, label])}
+                                        disabled={attachments.some(a => a.kind === "image") || chatReference?.turn.mediaType === "image"}
+                                        value={videoSettings.aspectRatio} onChange={aspectRatio => setVideoSettings(s => ({ ...s, aspectRatio }))} />}
                                     {videoModel.prompt_expansion && (
                                         <TogglePill
                                             label={t("video.expandPrompt")}
@@ -1287,52 +1273,28 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                         slotFiles={slotFiles}
                                         carouselMode={mode === "carousel"}
                                     />
-                                    {imageRatios.length > 0 && (
-                                        <AspectRatioPill
-                                            ratios={imageRatios}
-                                            allowAuto={false}
-                                            selectedValues={mode === "carousel" ? selectedImageFormats.slice(0, 1) : selectedImageFormats}
-                                            onSelectedValuesChange={setSelectedImageFormats}
-                                            multiSelect={mode === "image" && imageUploadSlots.some((slot) => slot.kind === "image")}
-                                            customFields={mode === "image" ? imageCustomFields : null}
-                                            fieldValues={imageFieldValues}
-                                            onFieldChange={(id, val) => setImageFieldValues((prev) => ({ ...prev, [id]: val }))}
-                                        />
-                                    )}
-                                    {imageRatios.length === 0 && (
-                                        <span title="Este modelo no publica formatos seleccionables; generará con su formato predeterminado." className="inline-flex items-center rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-xs font-medium text-white/55">Formato automático</span>
-                                    )}
-                                    {imageResolutions.length > 0 && (
-                                        <ResolutionPill
-                                            resolutions={imageResolutions}
-                                            value={sizeResolution}
-                                            onChange={setSizeResolution}
-                                        />
-                                    )}
-                                    {mode === "carousel" && <PillPopover open={carouselCountOpen} onOpenChange={setCarouselCountOpen} width="w-56" trigger={<><Layers3 className="h-4 w-4" /><span>{carouselSlideCount} imágenes</span></>}><p className="mb-2 text-[10px] font-extrabold uppercase tracking-[.08em] text-white/45">Páginas del carrusel</p><div className="grid grid-cols-5 gap-1.5">{Array.from({ length: 9 }, (_, index) => index + 2).map(count => <button key={count} type="button" aria-pressed={carouselSlideCount === count} onClick={() => updateCarouselSlideCount(count)} className={`rounded-lg px-2 py-2 text-xs font-bold ${carouselSlideCount === count ? "bg-[#c62828] text-white" : "bg-white/5 text-white hover:bg-white/10"}`}>{count}</button>)}</div><p className="mt-3 text-[11px] leading-relaxed text-white/45">Una imagen por página. Cada página puede tener su propio prompt.</p></PillPopover>}
-                                    {mode === "image" && imageModel.custom_fields?.some((f) => f.type === "checkbox" && f.id.includes("prompt")) && (
-                                        <TogglePill
-                                            label={t("image.enhancePrompt")}
-                                            icon="sparkle"
-                                            value={Boolean(imageFieldValues[imageModel.custom_fields!.find((f) => f.type === "checkbox" && f.id.includes("prompt"))!.id] ?? false)}
-                                            onChange={(v) => {
-                                                const fid = imageModel.custom_fields!.find((f) => f.type === "checkbox" && f.id.includes("prompt"))!.id;
-                                                setImageFieldValues((prev) => ({ ...prev, [fid]: v }));
-                                            }}
-                                        />
-                                    )}
-                                    {mode === "image" && imageControlCount > 0 && (
-                                        <ControlsPill
-                                            model={imageModel}
-                                            fieldValues={imageFieldValues}
-                                            onFieldChange={(id, val) => setImageFieldValues((prev) => ({ ...prev, [id]: val }))}
-                                            count={imageControlCount}
-                                        />
-                                    )}
+                                    <AspectRatioPill
+                                        ratios={imageRatios}
+                                        allowAuto={mode === "image" && !requiresImageAspectRatio(imageModel)}
+                                        selectedValues={mode === "carousel" ? selectedImageFormats.slice(0, 1) : selectedImageFormats}
+                                        onSelectedValuesChange={setSelectedImageFormats}
+                                        multiSelect={mode === "image" && imageUploadSlots.some((slot) => slot.kind === "image")}
+                                        customFields={mode === "image" ? imageCustomFields : null}
+                                        fieldValues={imageFieldValues}
+                                        onFieldChange={(id, val) => setImageFieldValues((prev) => ({ ...prev, [id]: val }))}
+                                    />
+                                    {imageResolutions.length > 0 && <ControlChoices label="Resolución"
+                                        options={imageResolutions.map(res => [res.id, res.id])} selected={[sizeResolution || imageResolutions[0].id]} onSelect={setSizeResolution} />}
+                                    {mode === "carousel" && <ControlChoices label="Páginas del carrusel"
+                                        options={Array.from({ length: 9 }, (_, i) => [String(i + 2), String(i + 2)])}
+                                        selected={[String(carouselSlideCount)]} onSelect={v => updateCarouselSlideCount(Number(v))} />}
+                                    <ModelFields fields={imageFields} values={generationFields}
+                                        singleOutput={mode === "carousel" || selectedExtraFormatCount > 0}
+                                        onChange={(id, value) => setImageFieldValues(current => ({ ...current, [id]: value }))} />
                                 </>
                             )}
                         </div>
-                        {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={sizeAspect || String(imageFieldValues.aspect_ratio || "")} quality={String(generationFields.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
+                        {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={providerImageAspect(imageModel, sizeAspect || String(imageFieldValues.aspect_ratio || ""))} quality={String(generationFields.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
                     </div>{/* end content wrapper */}
 
                     <button

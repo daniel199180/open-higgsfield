@@ -8,6 +8,7 @@ import { workflowStore, type Documents } from "./store";
 import { validateGraph, validateRunnable, executionGraph, canonicalParams } from "./validation";
 import { WorkflowError, type Workflow, type WorkflowRun, type WorkflowGraph, type Asset } from "./types";
 import type { BrandSystem } from "@/social/types";
+import { brandForGeneration } from "@/social/visual-references";
 import { brandLogoAssetIds, brandImageAssetIds } from "@/social/brand";
 import { angleFormats, angleFormatKey, angleKey, anglePrompt } from "./sales-angles";
 import { publicReferenceOrigin } from "@/lib/provider-input";
@@ -81,7 +82,8 @@ export async function prepareRun(graph: WorkflowGraph) {
             const key = angleKey(node.id, angle.id);
             const cap = models.image.find(c => c.id === angle.modelId);
             if (cap) capabilities[key] = cap;
-            const brand = angle.brandId ? await workflowStore().read<BrandSystem>(`brand:${angle.brandId}`) : undefined;
+            const storedBrand = angle.brandId ? await workflowStore().read<BrandSystem>(`brand:${angle.brandId}`) : undefined;
+            const brand = storedBrand && brandForGeneration(storedBrand, "sales");
             if (angle.brandId && !brand) throw new WorkflowError(`El sistema de diseño del ángulo «${angle.text}» ya no existe.`);
             const logoAssetIds = brand ? brandLogoAssetIds(brand) : [];
             const referenceAssetIds = (brand?.references ?? []).map(item => item.assetId);

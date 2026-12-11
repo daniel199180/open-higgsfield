@@ -64,7 +64,8 @@ export async function referenceSheetValue(assetIds: string[], provider: string, 
 export async function attachBrandImageReferences(form: FormData, model: ImageModelCapability, brand?: BrandSystem): Promise<void> {
     if (!brand) return;
     const logoIds = brandLogoAssetIds(brand);
-    if (!logoIds.length && !brand.references?.length) return;
+    const references = (brand.references ?? []).filter(item => item.enabled !== false);
+    if (!logoIds.length && !references.length) return;
     const slots = imageSlots(model);
     if (!slots.length) throw new WorkflowError("El modelo elegido no admite imágenes de referencia. Elige uno que admita los logos del sistema de diseño.");
     const logos = await Promise.all(logoIds.map(async (id, index) => {
@@ -72,7 +73,7 @@ export async function attachBrandImageReferences(form: FormData, model: ImageMod
         if (asset.kind !== "image") throw new WorkflowError(`El logo ${index + 1} del sistema de diseño ya no está disponible.`);
         return new File([new Uint8Array(data)], `brand-logo-${index + 1}.png`, { type: asset.mime });
     }));
-    for (const reference of brand.references ?? []) {
+    for (const reference of references) {
         const { asset, data } = await readAsset(reference.assetId);
         if (asset.kind !== "image") throw new WorkflowError(`La referencia @${reference.name} ya no está disponible.`);
         logos.push(await namedReferenceFile(data, reference.name));

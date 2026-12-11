@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ChevronLeft, ChevronRight, Download, Volume2, VolumeX, Sparkles } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { SaveBrandReference } from "@/components/social/SaveBrandReference";
 import { ImageResizePanel } from "@/components/tasks/ImageResizePanel";
 import { ImageEditor } from "@/components/tasks/ImageEditor";
 
@@ -27,7 +28,7 @@ export function Lightbox({ images, index, modelId, prompt, mediaType = "image", 
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (editing) return;
+      if (editing || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable=true]"))) return;
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight") onNext();
       if (e.key === "ArrowLeft") onPrev();
@@ -75,6 +76,7 @@ export function Lightbox({ images, index, modelId, prompt, mediaType = "image", 
             </div>
             <div className="p-5">
               {sourceTaskId && <button type="button" onClick={() => setEditing(true)} className="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white hover:bg-[#a92121]"><Sparkles className="h-4 w-4" />Editar con IA</button>}
+              {sourceTaskId && <SaveBrandReference key={`ref-${sourceTaskId}:${originalIndex}`} taskId={sourceTaskId} index={originalIndex} />}
               {sourceTaskId ? <ImageResizePanel key={`${sourceTaskId}:${originalIndex}`} sourceTaskId={sourceTaskId} sourceIndex={originalIndex} sourceModelId={modelId} prompt={prompt} /> : <p className="text-sm text-white/60">No se encontraron los datos de esta imagen.</p>}
             </div>
           </aside>

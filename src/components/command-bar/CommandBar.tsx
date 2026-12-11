@@ -42,6 +42,7 @@ import { CompanySelect, useCompanySelection } from "@/components/command-bar/Com
 import type { Character } from "@/social/types";
 import type { BrandSystem } from "@/social/types";
 import type { SocialProject } from "@/social/types";
+import { brandForGeneration, purposes, type Purpose } from "@/social/visual-references";
 import { brandIdentityPrompt, brandLogoAssetIds, brandImageAssetIds } from "@/social/brand";
 import { StudioModePill, type StudioMode } from "@/components/studio/StudioModePill";
 import { GenerationChats, chatCommand, type ChatReference, type ChatView } from "./GenerationChats";
@@ -120,6 +121,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const [imageFieldValues, setImageFieldValues] = useState<Record<string, unknown>>({});
     const [slotFiles, setSlotFiles] = useState<Record<string, File[]>>({});
     const [brands, setBrands] = useState<BrandSystem[]>([]);
+    const [referencePurpose, setReferencePurpose] = useState<Purpose>("general");
     const [selectedBrandId, setSelectedBrandId] = useState("");
     const [brandsLoading, setBrandsLoading] = useState(true);
     const [characters, setCharacters] = useState<Character[]>([]);
@@ -190,6 +192,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
     const selectBrand = useCallback((id: string) => {
         setSelectedBrandId(id);
+        setReferencePurpose("general");
         if (id) window.localStorage.setItem("open-higgsfield:selected-brand", id);
         else window.localStorage.removeItem("open-higgsfield:selected-brand");
     }, []);
@@ -767,7 +770,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         setPendingGeneration({ model: mode === "video" ? videoModel.label : imageModel.label, startedAt: Date.now(), progress: "Preparando solicitud…" });
         let submittedImages = 0;
         try {
-            const selectedBrand = brands.find((brand) => brand.id === selectedBrandId);
+            const storedBrand = brands.find((brand) => brand.id === selectedBrandId);
+            const selectedBrand = storedBrand && brandForGeneration(storedBrand, mode === "image" ? "post" : mode, referencePurpose);
             const selectedCharacter = characters.find((character) => character.id === selectedCharacterId);
             if (selectedCharacter && mode !== "video" && !imageUploadSlots.some(slot => slot.kind === "image")) {
                 throw new Error("El modelo elegido no admite las referencias del personaje. Selecciona otro modelo de imagen.");
@@ -810,7 +814,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 if (imageModel.media_slots.some(slot => slot.required)) throw new Error("Este modelo necesita una imagen inicial obligatoria. Elige otro modelo de imagen para el carrusel.");
                 const response = await fetch("/api/social/carousels", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: generationFields, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: "Español", autoStory: true }),
+                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, referencePurpose, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: generationFields, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: "Español", autoStory: true }),
                 });
                 const result = await response.json().catch(() => ({})) as { project?: SocialProject; error?: string };
                 if (!response.ok || !result.project) throw new Error(result.error || "No se pudo crear el carrusel.");
@@ -882,7 +886,10 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     body.append("original_prompt", data.prompt.trim());
                     body.append("model_id", imageModelId);
                     if (companySelection.selectedId) body.append("company_id", companySelection.selectedId);
-                    if (selectedBrand) body.append("brand_id", selectedBrand.id);
+                    if (selectedBrand) {
+                        body.append("brand_id", selectedBrand.id);
+                        body.append("reference_purpose", referencePurpose);
+                    }
                     if (selectedCharacter) body.append("character_id", selectedCharacter.id);
                     body.append("size_aspect", ratio);
                     body.append("size_resolution", sizeResolution);
@@ -1231,6 +1238,13 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         <div className="flex flex-wrap items-center gap-2 mt-[2px]">
                             <StudioModePill mode={mode} onModeChange={onModeChange} disabled={isGenerating} />
                             <DesignSystemPill brands={brands} selectedId={selectedBrandId} loading={brandsLoading} onSelect={selectBrand} />
+                            {mode !== "video" && brands.find(brand => brand.id === selectedBrandId)?.references?.some(ref => ref.enabled !== false && ref.applyTo && Object.hasOwn(purposes, ref.applyTo)) &&
+                                <label className="flex items-center gap-1 rounded-full border border-white/10 px-3 py-2 text-xs text-white/65">
+                                    Pieza
+                                    <select aria-label="Tipo de pieza para referencias" value={referencePurpose} onChange={event => setReferencePurpose(event.target.value as Purpose)} className="bg-[#111] text-white">
+                                        {Object.entries(purposes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                                    </select>
+                                </label>}
                             <CharacterPill characters={characters} selectedId={selectedCharacterId} onSelect={setSelectedCharacterId} />
                             <CompanySelect companies={companySelection.companies} selectedId={companySelection.selectedId} onSelect={companySelection.select} />
                             {mode === "video" ? (

@@ -15,6 +15,7 @@ import { submitGeneration } from "@/lib/generation-service";
 import { publicErrorMessage } from "@/lib/public-error";
 import type { CanonicalParams, CanonicalMediaInputs } from "@/models/canonical";
 import { attachCarouselTask, prepareCarouselSlide } from "@/social/carousel-server";
+import { brandForGeneration, purposeSchema } from "@/social/visual-references";
 import { brandIdentityPrompt } from "@/social/brand";
 import { attachBrandImageReferences, attachCharacterImageReferences } from "@/social/references";
 import { characterIdentityPrompt, characterSnapshot } from "@/social/characters";
@@ -79,6 +80,9 @@ async function generate(req: NextRequest) {
     if (!/^[0-9a-f-]{36}$/i.test(brandId)) return NextResponse.json({ error: "Identificador de sistema de diseño inválido." }, { status: 400 });
     brand = await workflowStore().read<BrandSystem>(`brand:${brandId}`);
     if (!brand) return NextResponse.json({ error: "El sistema de diseño ya no está disponible." }, { status: 404 });
+    const purpose = purposeSchema.safeParse(form.get("reference_purpose") ?? "general");
+    if (!purpose.success) return NextResponse.json({ error: "Tipo de publicación inválido." }, { status: 400 });
+    brand = brandForGeneration(brand, "post", purpose.data);
     prompt = [prompt, brandIdentityPrompt(brand, requestedAspect, upstreamAspect)].filter(Boolean).join("\n\n");
   }
   if (!carouselProjectId) {

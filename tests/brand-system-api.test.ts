@@ -13,6 +13,7 @@ test("design systems persist references and prohibitions, validate mentions, and
     process.env.OPEN_HIGGSFIELD_APP_ORIGIN = "http://localhost:3000";
     process.env.OPEN_HIGGSFIELD_SETUP_TOKEN = crypto.randomUUID();
     delete process.env.WORKFLOWS_DATABASE_URL;
+    delete process.env.DATABASE_URL;
     t.after(() => fs.rm(directory, { recursive: true, force: true }));
     const auth = await import("../src/lib/admin-auth");
     await auth.initializeAdminSetup();
@@ -85,6 +86,32 @@ test("design systems persist references and prohibitions, validate mentions, and
     const light = await GET(new NextRequest("http://localhost:3000/api/social?includeAssets=0", { headers }));
     const lightweight = await light.json();
     assert.deepEqual(lightweight.assets, []); assert.equal(lightweight.brands.length, 2);
+    const reference = { name: "inspiracion", category: "photo", applyTo: "educational", keep: "Luz", ignore: "Texto", priority: "high", influence: 85, enabled: true };
+    const tasks = await import("../src/lib/task-store");
+    await tasks.initStore();
+    const png = await sharp({ create: { width: 40, height: 50, channels: 3, background: "#ab0033" } }).png().toBuffer();
+    tasks.setTask({ task_id: "brand-gallery", media_type: "image", status: "COMPLETED", model_id: "demo", created_at: new Date().toISOString(),
+        result_urls: ["", "data:image/png;base64," + png.toString("base64")], events: [], _done: true });
+    const add = { action: "save-gallery-reference", brandId: saved.id, galleryImageId: "task:brand-gallery:1", reference };
+    assert.equal((await command(add, "")).status, 401);
+    assert.equal((await command({ ...add, reference: { ...reference, influence: 105 } })).status, 400);
+    assert.equal((await command({ ...add, galleryImageId: "task:missing:0" })).status, 404);
+    const added = await command(add);
+    assert.equal(added.status, 201);
+    const withArt = (await added.json()).brand;
+    const copy = withArt.references[1].assetId;
+    tasks.getStore().delete("brand-gallery");
+    const { readAsset } = await import("../src/workflows/assets");
+    assert.equal((await sharp((await readAsset(copy)).data).metadata()).width, 40);
+    assert.deepEqual(withArt.references[1], { ...reference, assetId: copy, approved: true });
+    assert.deepEqual(withArt.references[0], draft.references[0]);
+    assert.equal((await command(add)).status, 409);
+    assert.equal((await command({ action: "save-brand", brand: brandSaveInput(saved), expectedUpdatedAt: 0 })).status, 409);
+    const inactive = [draft.references[0], { ...withArt.references[1], enabled: false }];
+    const change = await post(brandSaveInput({ ...withArt, references: inactive }));
+    assert.deepEqual((await change.json()).brand.references, inactive);
+    const restored = await GET(new NextRequest("http://localhost:3000/api/social", { headers }));
+    assert.deepEqual((await restored.json()).brands.find((item: { id: string }) => item.id === saved.id).references, inactive);
     // The font catalogue is authenticated and coalesces parallel requests.
     const originalFetch = globalThis.fetch;
     let calls = 0;

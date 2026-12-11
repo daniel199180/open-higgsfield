@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { referenceFields, referenceSchema } from "@/social/visual-references";
+import { importGalleryImage } from "@/workflows/gallery-import";
 import { compositionSchema } from "@/social/composition";
 import { z } from "zod";
 import crypto from "node:crypto";
@@ -35,13 +37,14 @@ const brandSchema = z.object({
     visualRules: z.string().trim().max(1000),
     composition: compositionSchema.optional(),
     negativePrompt: z.string().trim().max(2000).optional(),
-    references: z.array(z.object({ assetId: z.uuid(), name: z.string().trim().regex(/^[a-z][a-z0-9_-]{0,39}$/) }).strict()).max(MAX_BRAND_REFERENCES).optional(),
+    references: z.array(referenceSchema).max(MAX_BRAND_REFERENCES).optional(),
     logoAssetId: z.uuid().optional(),
     logoAssetIds: z.array(z.uuid()).max(MAX_BRAND_LOGOS).optional(),
     logoVectorAssetId: z.uuid().optional(),
 }).strict();
 const commandSchema = z.discriminatedUnion("action", [
-    z.object({ action: z.literal("save-brand"), brand: brandSchema }).strict(),
+    z.object({ action: z.literal("save-brand"), brand: brandSchema, expectedUpdatedAt: z.number().int().optional() }).strict(),
+    z.strictObject({ action: z.literal("save-gallery-reference"), brandId: z.uuid(), galleryImageId: z.string().regex(/^task:[a-zA-Z0-9_-]{1,100}:(0|[1-9]\d{0,3})$/), reference: referenceFields }),
     z.object({ action: z.literal("duplicate-brand"), id: z.uuid() }).strict(),
     z.object({ action: z.literal("delete-brand"), id: z.uuid() }).strict(),
     z.object({ action: z.literal("save-project"), project: z.object({
@@ -78,11 +81,37 @@ export async function POST(req: NextRequest) {
         if (!req.headers.get("content-type")?.startsWith("application/json")) throw new WorkflowError("Envía JSON.");
         const input = commandSchema.parse(JSON.parse(Buffer.from(await readLimitedBody(req, 32 * 1024)).toString("utf8")));
         const store = workflowStore();
+        if (input.action === "save-gallery-reference") {
+            const limited = await limitRequest("workflow-upload", 12); if (limited) return limited;
+            const key = `brand:${input.brandId}`;
+            const validate = (brand?: BrandSystem) => {
+                if (!brand) throw new WorkflowError("No se encontró el sistema de diseño.", 404);
+                if ((brand.references?.length ?? 0) >= MAX_BRAND_REFERENCES) throw new WorkflowError(`Esta marca ya tiene ${MAX_BRAND_REFERENCES} referencias. Quita una para añadir otra.`, 409);
+                if (brandMentionTokens(brand).includes(input.reference.name)) throw new WorkflowError("Ya se usa ese nombre en la marca. Elige otro.", 409);
+                return brand;
+            };
+            validate(await store.read<BrandSystem>(key));
+            const asset = await importGalleryImage(input.galleryImageId);
+            const brand = await store.transaction(docs => {
+                // Re-read after the image copy so concurrent edits are never overwritten.
+                const current = validate(docs.get(key) as BrandSystem | undefined);
+                const references = [...(current.references ?? []), { ...input.reference, assetId: asset.id, approved: input.reference.approved ?? true }];
+                const next = { ...current, references, updatedAt: Math.max(Date.now(), current.updatedAt + 1) };
+                docs.set(key, next);
+                return next;
+            });
+            return NextResponse.json({ brand }, { status: 201 });
+        }
         if (input.action === "save-brand") {
             const saved = await store.transaction(docs => {
                 const previous = input.brand.id ? docs.get(`brand:${input.brand.id}`) as BrandSystem | undefined : undefined;
                 if (input.brand.id && !previous) throw new WorkflowError("No se encontró el sistema de diseño.", 404);
-                const references = input.brand.references ?? previous?.references ?? [];
+                if (previous && input.expectedUpdatedAt !== undefined && previous.updatedAt !== input.expectedUpdatedAt) {
+                    throw new WorkflowError("La marca cambió en otra ventana. Vuelve a abrirla desde la biblioteca antes de guardar.", 409);
+                }
+                const references = input.brand.references?.map(reference => ({
+                    ...previous?.references?.find(item => item.assetId === reference.assetId), ...reference,
+                })) ?? previous?.references ?? [];
                 const paletteColors = input.brand.paletteColors ?? previous?.paletteColors ?? [];
                 const additionalTypographies = input.brand.additionalTypographies ?? previous?.additionalTypographies ?? [];
                 if (new Set(references.map(item => item.name)).size !== references.length) throw new WorkflowError("Cada referencia debe tener un nombre único.");
@@ -90,6 +119,8 @@ export async function POST(req: NextRequest) {
                     if ((docs.get(`asset:${reference.assetId}`) as Asset | undefined)?.kind !== "image") throw new WorkflowError(`Vuelve a subir la referencia @${reference.name}.`);
                 }
                 const logoAssetIds = brandLogoAssetIds(input.brand);
+                const reserved = new Set(brandMentionTokens({ ...input.brand, references: [], logoAssetIds }));
+                if (references.some(item => reserved.has(item.name) && !previous?.references?.some(old => old.name === item.name))) throw new WorkflowError("El nombre de una referencia coincide con otro elemento de la marca.");
                 const mentions = [...input.brand.visualRules.matchAll(/@([a-z][a-z0-9_-]*)/gi)].map(match => match[1]);
                 const mentionTokens = new Set(brandMentionTokens({ ...input.brand, references, logoAssetIds }));
                 if (mentions.some(name => !mentionTokens.has(name.toLowerCase()))) throw new WorkflowError("Hay menciones en las reglas visuales que no corresponden a un texto, color, referencia o logo disponible. Corrígelas antes de guardar.");

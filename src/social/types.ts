@@ -24,7 +24,7 @@ export interface BrandSystem {
     visualRules: string;
     negativePrompt?: string;
     composition?: import("./composition").Composition;
-    references?: Array<{ assetId: string; name: string }>;
+    references?: import("./visual-references").VisualReference[];
     logoAssetId?: string;
     logoAssetIds?: string[];
     logoVectorAssetId?: string;
@@ -96,6 +96,7 @@ export interface SocialProject {
     brandId: string;
     character?: CharacterSnapshot;
     format: SocialFormat;
+    referencePurpose?: import("./visual-references").Purpose;
     language: string;
     brief: string;
     modelId: string;

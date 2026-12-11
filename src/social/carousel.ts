@@ -1,6 +1,7 @@
 import { imageOutputRatios, requiresImageAspectRatio } from "@/models/capabilities/image-helpers";
 import type { ImageModelCapability } from "@/models/capabilities/image";
 import type { BrandSystem, CarouselSlide, SocialProject } from "./types";
+import { brandForGeneration } from "./visual-references";
 import { brandIdentityPrompt } from "./brand";
 
 export const CAROUSEL_ROLES = ["Portada", "Problema", "Idea clave", "Solución", "Beneficio", "Prueba", "Consejo", "Resumen", "Ejemplo", "Llamada a la acción"];
@@ -61,7 +62,7 @@ export function carouselPrompt(project: SocialProject, slide: CarouselSlide, bra
         slide.visualPrompt.trim()
             ? `PROMPT ESPECÍFICO DE ESTA PÁGINA. Sigue estas instrucciones para esta imagen sin mezclar contenido de otras páginas:\n${slide.visualPrompt.trim()}`
             : "Composición clara y legible, adecuada a la función de esta página.",
-        brandIdentityPrompt(brand, project.aspectRatio, source),
+        brandIdentityPrompt(brandForGeneration(brand, "carousel", project.referencePurpose), project.aspectRatio, source),
         slide.sourceTaskId
             ? `La imagen adjunta es la MISMA página del carrusel original en otro formato. Conserva sujetos, producto, objetos, paleta, identidad y mensaje. Recompón la escena para el nuevo lienzo sin estirar ni recortar texto. ${autoCopy ? "Conserva el mensaje y el texto de la referencia sin inventar contenido nuevo." : "Recrea únicamente el texto exacto indicado arriba; no copies letras de la referencia."}`
             : "Mantén los mismos personajes, producto, paleta y estilo de toda la serie. La imagen de referencia, si existe, sirve para identidad visual, NO para copiar su texto. Recompón el diseño para este lienzo, con márgenes seguros y texto legible.",

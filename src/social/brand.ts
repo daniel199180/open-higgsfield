@@ -1,3 +1,4 @@
+import { brandForGeneration, referenceInstruction } from "./visual-references";
 import { compositionPrompt } from "./composition";
 import type { BrandPaletteColor, BrandSystem, BrandTypography } from "./types";
 
@@ -89,7 +90,7 @@ export function brandTypographyPrompt(brand: BrandSystem): string {
 }
 
 export function brandImageAssetIds(brand: BrandSystem): string[] {
-    return [...new Set([...brandLogoAssetIds(brand), ...(brand.references ?? []).map(item => item.assetId)])];
+    return [...new Set([...brandLogoAssetIds(brand), ...(brand.references ?? []).filter(item => item.enabled !== false).map(item => item.assetId)])];
 }
 
 /** Include the original single-logo field when reading older design systems. */
@@ -97,7 +98,8 @@ export function brandLogoAssetIds(brand: Pick<BrandSystem, "logoAssetId" | "logo
     return [...new Set([...(brand.logoAssetIds ?? []), ...(brand.logoAssetId ? [brand.logoAssetId] : [])])];
 }
 
-export function brandIdentityPrompt(brand: BrandSystem, format = "", source = ""): string {
+export function brandIdentityPrompt(input: BrandSystem, format = "", source = ""): string {
+    const brand = input.references?.some(ref => ref.enabled === false) ? brandForGeneration(input, undefined) : input;
     const logoCount = brandLogoAssetIds(brand).length;
     return [
         `Identidad visual de marca: ${brand.name}.`,
@@ -107,7 +109,7 @@ export function brandIdentityPrompt(brand: BrandSystem, format = "", source = ""
         brand.visualRules ? `Reglas visuales: ${brand.visualRules}.` : "",
         brandMentionPrompt(brand),
         compositionPrompt(brand.composition, format, source, logoCount > 0),
-        ...(brand.references ?? []).map(item => `@${item.name}: imagen de inspiración adjunta y rotulada @${item.name}. Aplica las reglas que la mencionan; no copies sus textos, logos ni la etiqueta de referencia salvo petición explícita.`),
+        ...(brand.references ?? []).map(referenceInstruction),
         brand.negativePrompt?.trim() ? `PROHIBICIONES DE MARCA (aplican a toda la pieza):\n${brand.negativePrompt.trim()}` : "",
         logoCount ? `Usa ${logoCount === 1 ? "el logo adjunto" : `los ${logoCount} logos adjuntos`} como referencias visuales de la marca e incorpóralos en el posteo sin inventar otros ni cambiar sus formas, colores o texto. Si se adjunta una hoja de referencias, no reproduzcas sus divisiones ni márgenes.` : "",
         "Respeta esta identidad de forma coherente. Conserva el idioma y el texto solicitado en el prompt.",

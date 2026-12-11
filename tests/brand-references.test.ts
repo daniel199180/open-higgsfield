@@ -60,6 +60,9 @@ test("a design system passes every logo to image generation", async () => {
         assert.equal("updatedAt" in brandSaveInput(withReferences), false);
         const enriched = new FormData();
         await attachBrandImageReferences(enriched, { ...model, media_slots: [{ ...model.media_slots[0], multiple: true }] }, withReferences);
+        const inactive = new FormData();
+        await attachBrandImageReferences(inactive, { ...model, media_slots: [] }, { ...brand, logoAssetIds: [], logoAssetId: undefined, references: [{ name: "pausa", assetId: crypto.randomUUID(), enabled: false }] });
+        assert.equal(inactive.getAll("slot_reference").length, 0);
         const inputs = enriched.getAll("slot_reference") as File[];
         assert.equal(inputs.length, 2);
         assert.deepEqual(Buffer.from(await inputs[0].arrayBuffer()), (await readAsset(whiteLogo.id)).data, "the original transparent logo is sent unchanged");

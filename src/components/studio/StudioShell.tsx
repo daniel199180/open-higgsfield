@@ -164,10 +164,12 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
           workspace === "apis" ? <AdminConnectionsPanel onBack={() => navigateWorkspace("studio")} /> :
           workspace === "mcps" ? <McpServersPanel onBack={() => navigateWorkspace("studio")} /> :
             <div className="relative h-dvh overflow-hidden">
-              {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <>
-                {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid mode={mode} />}
+              {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <div className="flex h-full">
                 <CommandBar mode={mode} onModeChange={changeMode} />
-              </>}
+                <div className="min-w-0 flex-1">
+                  {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid mode={mode} />}
+                </div>
+              </div>}
             </div>}
       </Suspense>
       <StudioNavigation workspace={workspace} onSelect={(destination) => { void selectNavigation(destination); }} />

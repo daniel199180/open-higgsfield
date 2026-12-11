@@ -124,7 +124,7 @@ export function CarouselResults() {
         }
     }
 
-    return <div className="h-full overflow-y-auto pb-[310px] text-white">
+    return <div className="h-full overflow-y-auto pb-5 text-white">
         <div className="mx-auto max-w-[1300px] px-5 pt-20">
             <div className="mb-7 flex flex-wrap items-center gap-3">
                 <Layers3 className="h-6 w-6 text-[#ff4d4d]" />
@@ -132,7 +132,7 @@ export function CarouselResults() {
                 {projects.length > 1 && <select aria-label="Carrusel" value={project?.id ?? ""} onChange={event => selectProject(event.target.value)} className="max-w-60 rounded-xl border border-white/15 bg-[#141414] px-3 py-2 text-xs text-white"><option value="">Selecciona un carrusel</option>{projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
             </div>
             {error && <p role="alert" className="mb-4 rounded-xl border border-red-400/25 p-3 text-xs text-red-200">{error}</p>}
-            {!project ? <div className="grid min-h-64 place-items-center rounded-3xl border border-dashed border-white/10 text-center text-sm text-white/40">Escribe qué quieres comunicar en el cuadro de abajo para crear tu primer carrusel.</div> : <>
+            {!project ? <div className="grid min-h-64 place-items-center rounded-3xl border border-dashed border-white/10 text-center text-sm text-white/40">Escribe qué quieres comunicar en el panel de generación para crear tu primer carrusel.</div> : <>
                 <div className="mb-5 flex justify-end"><div className="max-w-[min(42rem,90%)] rounded-[22px] rounded-br-md border border-[#ff4d4d]/20 bg-[#ff4d4d]/10 px-5 py-4"><p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#ff4d4d]">Tu mensaje</p><p className="whitespace-pre-wrap text-sm leading-relaxed text-white/85">{project.brief}</p></div></div>
                 <div className="mb-5 rounded-2xl border border-white/10 bg-white/[.03] p-4">
                     <div className="flex flex-wrap items-center gap-3">

@@ -98,7 +98,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
     const loadingMore = mode === "video" ? loadingVideos : loadingImages;
 
     return (
-        <div className="h-full overflow-y-auto" style={{ paddingBottom: 296 }}>
+        <div className="h-full overflow-y-auto pb-5">
             {isEmpty ? (
                 <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-4">
                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(255,255,255,.04)" }}>

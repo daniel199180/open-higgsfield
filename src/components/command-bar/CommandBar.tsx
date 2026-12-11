@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ChevronDown, Layers3, Loader2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Layers3, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
@@ -210,6 +210,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         const applySavedPrompt = (event: Event) => {
             const value = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
             if (!value) return;
+            setComposerCollapsed(false);
             setValue("prompt", value);
             window.setTimeout(autoResize, 0);
         };
@@ -878,8 +879,25 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     };
 
     return (
-        <div className="fixed left-0 right-0 bottom-0 z-20 pointer-events-none" style={{ padding: "16px 20px 20px" }}>
-            {/* Error toast */}
+        <aside
+            aria-label="Panel de generación"
+            className={composerCollapsed
+                ? "absolute left-[4.5rem] top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start"
+                : "absolute inset-y-0 left-0 z-20 flex w-[calc(100%-4rem)] flex-col border-r border-white/10 bg-[#101010] text-white md:relative md:w-[40vw] md:shrink-0"}
+        >
+            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 pr-4 pl-[4.5rem]"}>
+                {!composerCollapsed && <h2 className="text-sm font-semibold">Panel de generación</h2>}
+                <button
+                    type="button"
+                    aria-label={composerCollapsed ? "Mostrar chat de generación" : "Ocultar chat de generación"}
+                    aria-expanded={!composerCollapsed}
+                    aria-controls="generation-composer"
+                    onClick={() => setComposerCollapsed(current => !current)}
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-[#ff4d4d]"
+                >
+                    {composerCollapsed ? <><PanelLeftOpen size={17} />Mostrar chat</> : <PanelLeftClose size={17} />}
+                </button>
+            </div>
             <AnimatePresence>
                 {apiError && (
                     <motion.div
@@ -887,8 +905,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 10 }}
-                        className="pointer-events-auto fixed right-6 z-42 min-w-[240px] max-w-[360px] rounded-[18px] border border-white/[.08] text-[13px] leading-[1.5] mb-2"
-                        style={{ bottom: 170, padding: "14px 16px", background: "rgba(12,12,12,.96)", boxShadow: "0 28px 80px rgba(0,0,0,.42)" }}
+                        className="ml-auto mt-2 w-[min(22rem,calc(100vw-4rem))] max-w-full rounded-xl border border-red-400/20 bg-[#201313] px-4 py-3 text-sm"
                     >
                         <div className="flex items-center gap-2 text-[#ffc4c4]" style={{ borderColor: "rgba(255,128,128,.22)" }}>
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -900,7 +917,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             </AnimatePresence>
 
             {pendingGeneration && (
-                <div className="mx-auto mb-3 flex items-center gap-3 rounded-2xl border border-[#ff4d4d]/25 bg-[#111111] px-4 py-3 text-white shadow-xl" style={{ width: "min(70rem, 100%)" }}>
+                <div className="mt-2 flex max-w-full items-center gap-3 rounded-2xl border border-[#ff4d4d]/25 bg-[#111111] px-4 py-3 text-white shadow-xl">
                     <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin text-[#ff4d4d]" />
                     <div className="min-w-0 flex-1" role="status" aria-live="polite">
                         <p className="text-sm font-semibold">{tCommand("generationPending", { model: pendingGeneration.model })}</p>
@@ -910,58 +927,17 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 </div>
             )}
 
-            {/* Composer stage — matches Flask grid */}
             <form
+                id="generation-composer"
+                hidden={composerCollapsed}
                 aria-busy={isGenerating}
                 onSubmit={handleSubmit(onSubmit)}
-                className="pointer-events-auto mx-auto"
-                style={{ width: "min(70rem, 100%)" }}
+                className="min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 sm:p-5 [&:not([hidden])]:flex"
             >
-                {/* Composer card */}
-                {composerCollapsed ? (
-                    <div className="flex justify-end">
-                        <button
-                            type="button"
-                            aria-label="Mostrar chat de generación"
-                            title="Mostrar chat"
-                            onClick={() => setComposerCollapsed(false)}
-                            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/[.12] px-3 py-2 text-[11px] font-bold text-white/70 shadow-xl transition hover:bg-white/[.08] hover:text-white"
-                            style={{
-                                backdropFilter: "blur(20px)",
-                                background: "rgba(16,16,16,.94)",
-                            }}
-                        >
-                            <span>Mostrar chat</span>
-                            <ChevronDown size={15} className="rotate-180" />
-                        </button>
-                    </div>
-                ) : (
-                <div
-                    className="relative rounded-[28px] border border-white/[.08] flex flex-col items-stretch gap-3 sm:flex-row"
-                    style={{
-                        backdropFilter: "blur(26px)",
-                        background: "radial-gradient(circle at 92% 82%, rgba(255,77,77,.07), transparent 18%), linear-gradient(90deg, rgba(12,12,12,.96), rgba(20,20,20,.92) 52%, rgba(24,24,24,.88))",
-                        boxShadow: "0 28px 80px rgba(0,0,0,.42)",
-                        padding: "12px",
-                    }}
-                >
-                    <button
-                        type="button"
-                        aria-label="Ocultar chat de generación"
-                        title="Ocultar chat"
-                        onClick={() => setComposerCollapsed(true)}
-                        className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full border border-white/[.14] text-white/65 shadow-lg transition hover:bg-white/[.10] hover:text-white"
-                        style={{
-                            backdropFilter: "blur(14px)",
-                            background: "rgba(24,24,24,.92)",
-                        }}
-                    >
-                        <ChevronDown size={15} />
-                    </button>
                     {/* Content: prompt + pills */}
-                    <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div className="min-w-0 flex-1 flex flex-col gap-4">
                         {/* Main prompt area */}
-                        <div className="flex items-start gap-2">
+                        <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-white/10 bg-white/[.035] p-3 focus-within:border-white/30">
                             {/* Plus / attach button */}
                             {mode === "video" && videoHasAttachments(videoModel) ? (
                                 <AttachmentButton
@@ -987,7 +963,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
                             {/* Image slot thumbnails */}
                             {mode !== "video" && Object.values(slotFiles).some((f) => f.length > 0) && (
-                                <div className="flex items-center gap-[5px] flex-wrap shrink-0">
+                                <div className="flex max-w-full items-center gap-[5px] flex-wrap">
                                     {Object.entries(slotFiles).flatMap(([slotId, files]) =>
                                         files.map((file, idx) => (
                                             <div key={`${slotId}-${idx}`} className="relative w-[50px] h-[50px] shrink-0">
@@ -1012,7 +988,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
                             {/* Video attachment thumbnails */}
                             {mode === "video" && attachments.length > 0 && (
-                                <div className="flex items-center gap-[5px] flex-wrap shrink-0">
+                                <div className="flex max-w-full items-center gap-[5px] flex-wrap">
                                     {attachments.map((att) => (
                                         <div key={att.id} className="relative w-[50px] h-[50px] shrink-0">
                                             {att.previewUrl ? (
@@ -1037,7 +1013,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                             )}
 
                             {/* Prompt surface */}
-                            <div className="flex-1 min-w-0 min-h-8 pr-10">
+                            <div className="min-w-[min(10rem,100%)] flex-1">
                                 {mode === "carousel" && !isDragOverlayVisible && <p className="mb-1 text-[10px] font-bold uppercase tracking-[.08em] text-white/45">Prompt general del carrusel</p>}
                                 {isDragOverlayVisible && hasDropTargets ? (
                                     <div
@@ -1110,7 +1086,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                         onChange={(e) => { setValue("prompt", e.target.value); autoResize(); }}
                                         onKeyDown={handleKeyDown}
                                         placeholder={mode === "carousel" ? "Describe tu carrusel: tema, público, mensaje y llamada a la acción…" : mode === "video" ? t("video.promptPlaceholder") : t("image.promptPlaceholder")}
-                                        className="w-full border-none bg-transparent resize-none outline-none text-[15px] font-normal min-h-8 py-1.5 box-border text-foreground leading-[1.3]"
+                                        className="w-full border-none bg-transparent resize-none outline-none text-[15px] font-normal min-h-28 py-1.5 box-border text-foreground leading-[1.3]"
                                         style={{
                                             maxHeight: "35dvh",
                                             overflowY: "auto",
@@ -1275,12 +1251,11 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={sizeAspect || String(imageFieldValues.aspect_ratio || "")} quality={String(generationFields.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
                     </div>{/* end content wrapper */}
 
-                    {/* Generate button — flex end, large red */}
                     <button
                         type="submit"
                         disabled={isGenerating || !hasSelectedActiveApi}
                         title={hasSelectedActiveApi ? undefined : "Conecta una API para elegir un modelo"}
-                        className="w-full min-h-14 shrink-0 self-center border-none rounded-[22px] font-bold cursor-pointer active:scale-95 transition-transform disabled:cursor-wait disabled:opacity-75 disabled:active:scale-100 sm:w-[146px] sm:min-h-[84px]"
+                        className="w-full min-h-14 shrink-0 self-center border-none rounded-[22px] font-bold cursor-pointer active:scale-95 transition-transform disabled:cursor-wait disabled:opacity-75 disabled:active:scale-100 mt-5"
                         style={{
                             background: "linear-gradient(180deg, #d32f2f, #b71c1c)",
                             color: "#ffffff",
@@ -1298,9 +1273,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                             {mode === "video" ? tCommon("video") : mode === "carousel" ? "CARRUSEL" : tCommon("image")}
                         </small>
                     </button>
-                </div>
-                )}
             </form>
-        </div>
+        </aside>
     );
 }

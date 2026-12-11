@@ -25,5 +25,5 @@ export function priceKey(selection: PriceSelection): string {
     return JSON.stringify([selection.provider, selection.connectionId || "default", selection.model, selection.resolution || "", selection.quality || "", selection.aspectRatio || "", selection.size || ""]);
 }
 export function usd(value: number | null | undefined): string {
-    return value == null ? "No informado" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(value);
+    return value == null ? "No informado" : new Intl.NumberFormat("es", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(value);
 }

@@ -28,7 +28,7 @@ export function LogoLab({ brands, initialBrandId, onBrandUpdated }: Props) {
     useEffect(() => {
         let live = true;
         fetch("/api/social/logos", { cache: "no-store" }).then(async response => {
-            if (!response.ok) throw new Error("No se pudo cargar Logo Lab.");
+            if (!response.ok) throw new Error("No se pudo cargar Laboratorio de logos.");
             return response.json();
         }).then(value => { if (live) { const available = value.models as Model[] ?? []; const preferred = available.find(item => item.id === "recraft/recraft-v4.1-vector") ?? available.find(item => item.id === "recraft/recraft-v4-vector") ?? available[0]; setResults(value.results ?? []); setModels(available); setMessage(value.message ?? ""); setModelId(current => current || preferred?.id || ""); } }).catch(reason => { if (live) setError(reason.message); });
         return () => { live = false; };
@@ -87,7 +87,7 @@ export function LogoLab({ brands, initialBrandId, onBrandUpdated }: Props) {
 
     return <div className="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <form onSubmit={submit} className="h-fit rounded-[28px] border border-white/10 bg-[#0d0d0d] p-5 sm:p-7">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#ff4d4d]">Logo Lab</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#ff4d4d]">Laboratorio de logos</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight">Crea o vectoriza tu logo.</h2>
             <p className="mt-2 text-sm leading-6 text-white/45">SVG editable y PNG de vista previa. La vectorización fiel es local; la creación con IA usa OpenRouter y puede tener costo.</p>
             <label className="mt-6 block text-xs text-white/60">Sistema de diseño (opcional)<select className="mt-2 w-full rounded-xl border border-white/10 bg-[#171717] px-4 py-3 text-sm text-white" value={brandId} onChange={event => setBrandId(event.target.value)}><option value="">Sin sistema de diseño</option>{brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select></label>

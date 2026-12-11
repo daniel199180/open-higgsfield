@@ -139,7 +139,7 @@ export function ImageTaskCard({ task, onDelete, onReuse, onLightbox }: ImageTask
         <div className="px-4 pb-3 flex items-start gap-2">
           <AlertCircle className="h-3.5 w-3.5 text-destructive mt-0.5 shrink-0" />
           <p className="text-xs text-destructive">
-            {task.error_message ?? "Generation failed"}
+            {task.error_message ?? "Falló la generación"}
           </p>
         </div>
       )}

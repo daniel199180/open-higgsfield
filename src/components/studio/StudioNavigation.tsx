@@ -50,7 +50,7 @@ export function StudioNavigation({ workspace, onSelect }: { workspace: Workspace
     { id: "workflows" as const, label: "Workflows", description: "Procesos creativos", icon: Workflow },
     { id: "social" as const, label: "Sistemas de diseño", description: "Marcas y proyectos guardados", icon: Palette },
     { id: "characters" as const, label: "Personajes", description: "Identidades visuales reutilizables", icon: UserRound },
-    { id: "prompts" as const, label: "Prompt Lab", description: "Extraer estilos y guardar prompts", icon: WandSparkles },
+    { id: "prompts" as const, label: "Laboratorio de prompts", description: "Extraer estilos y guardar prompts", icon: WandSparkles },
   ];
 
   return <>

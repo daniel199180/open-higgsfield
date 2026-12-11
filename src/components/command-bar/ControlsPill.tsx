@@ -1,5 +1,6 @@
 "use client";
 
+import { modelOptionLabel } from "@/i18n/model-option";
 import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { PillPopover } from "./PillPopover";
@@ -39,12 +40,12 @@ export function ControlsPill({ model, fieldValues, onFieldChange, count }: Contr
             trigger={
                 <>
                     <Settings2 className="h-3 w-3" />
-                    <span>{count} controls</span>
+                    <span>{count} controles</span>
                 </>
             }
         >
             <p className="text-[10px] font-extrabold uppercase tracking-[.08em] mb-2 px-1" style={{ color: "rgba(244,247,251,.44)" }}>
-                More controls
+                Más controles
             </p>
             <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 px-1 pb-1 sm:grid-cols-2">
 
@@ -77,7 +78,7 @@ export function ControlsPill({ model, fieldValues, onFieldChange, count }: Contr
                                                     color: "rgba(244,247,251,.55)",
                                                 }}
                                             >
-                                                {o}
+                                                {modelOptionLabel(o)}
                                             </button>
                                         );
                                     })}

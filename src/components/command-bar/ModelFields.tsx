@@ -1,3 +1,4 @@
+import { modelOptionLabel } from "@/i18n/model-option";
 import type { CustomFieldCapability } from "@/models/capabilities/types";
 import { ControlChoices } from "./ControlChoices";
 
@@ -16,7 +17,7 @@ export function ModelFields({ fields, values, onChange, singleOutput }: Props) {
             const value = fixed ? 1 : values[field.id] ?? field.default ?? "";
             if (field.type === "select" && field.options) {
                 return <ControlChoices key={field.id} label={field.label} selected={[String(value)]} disabled={fixed}
-                    options={field.options.map(o => [o, o])} onSelect={v => onChange(field.id, v)} />;
+                    options={field.options.map(o => [o, modelOptionLabel(o)])} onSelect={v => onChange(field.id, v)} />;
             }
             if (field.type === "checkbox") {
                 return <label key={field.id} className="flex items-center gap-2 text-xs text-white/80">

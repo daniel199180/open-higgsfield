@@ -34,7 +34,7 @@ export function ResolutionPill({ resolutions, value, onChange }: ResolutionPillP
             }
         >
             <p className="text-[10px] font-extrabold uppercase tracking-[.08em] mb-2 px-1" style={{ color: "rgba(244,247,251,.44)" }}>
-                Resolution
+                Resolución
             </p>
             <div className="space-y-0.5">
                 {resolutions.map((res) => {

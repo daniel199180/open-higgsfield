@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone",
   agentRules: false,
   poweredByHeader: false,
+  async redirects() {
+    return ["en", "pt-BR"].map(locale => ({
+      source: `/${locale}/:path*`,
+      destination: "/es/:path*",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },

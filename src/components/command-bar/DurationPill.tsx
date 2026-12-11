@@ -26,7 +26,7 @@ export function DurationPill({ durations, value, onChange }: DurationPillProps) 
             }
         >
             <p className="text-[10px] font-extrabold uppercase tracking-[.08em] mb-2 px-1" style={{ color: "rgba(244,247,251,.44)" }}>
-                Duration
+                Duración
             </p>
             <div className="flex flex-wrap gap-1.5">
                 {durations.map((d) => (

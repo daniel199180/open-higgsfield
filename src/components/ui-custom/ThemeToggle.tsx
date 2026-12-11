@@ -21,7 +21,7 @@ export function ThemeToggle() {
       size="icon"
       className="h-8 w-8 rounded-full"
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      aria-label="Toggle theme"
+      aria-label="Cambiar tema"
     >
       {theme === "dark" ? (
         <Sun className="h-4 w-4 text-red-400" />

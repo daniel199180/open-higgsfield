@@ -17,12 +17,12 @@ const EDIT_VARIANTS: Record<string, EditVariant> = {
     "v1__ai__text_to_image__seedream_v5_lite": {
         post_path: "/v1/ai/text-to-image/seedream-v5-lite-edit",
         poll_path: "/v1/ai/text-to-image/seedream-v5-lite-edit/{task_id}",
-        slots: [{ id: "reference_images", label: "Reference images", kind: "image", multiple: true, required: true, accept: "b64_only" }],
+        slots: [{ id: "reference_images", label: "Imágenes de referencia", kind: "image", multiple: true, required: true, accept: "b64_only" }],
     },
     "v1__ai__text_to_image__seedream_v4_5": {
         post_path: "/v1/ai/text-to-image/seedream-v4-5-edit",
         poll_path: "/v1/ai/text-to-image/seedream-v4-5-edit/{task_id}",
-        slots: [{ id: "reference_images", label: "Reference images", kind: "image", multiple: true, required: true, accept: "b64_only" }],
+        slots: [{ id: "reference_images", label: "Imágenes de referencia", kind: "image", multiple: true, required: true, accept: "b64_only" }],
     },
 };
 

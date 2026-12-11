@@ -98,7 +98,7 @@ function ImageSlot({ label, multiple = false, entries, onAdd, onRemove }: ImageS
             {canAdd && (
                 <Tabs defaultValue="upload" className="w-full">
                     <TabsList className="h-6 p-0.5 gap-0">
-                        <TabsTrigger value="upload" className="h-5 px-2 text-[10px]">Upload</TabsTrigger>
+                        <TabsTrigger value="upload" className="h-5 px-2 text-[10px]">Subir</TabsTrigger>
                         <TabsTrigger value="url" className="h-5 px-2 text-[10px]">URL</TabsTrigger>
                     </TabsList>
                     <TabsContent value="upload" className="mt-1">
@@ -110,7 +110,7 @@ function ImageSlot({ label, multiple = false, entries, onAdd, onRemove }: ImageS
                             onDrop={onDrop}
                         >
                             <Upload className="h-3 w-3 text-muted-foreground mr-1" />
-                            <span className="text-[10px] text-muted-foreground">Drop or click</span>
+                            <span className="text-[10px] text-muted-foreground">Arrastra un archivo o pulsa para subirlo</span>
                         </div>
                         <input
                             ref={fileRef}
@@ -168,7 +168,7 @@ function ElementCard({ index, element, onChange, onRemove }: ElementCardProps) {
             </div>
 
             <ImageSlot
-                label="Frontal Image (optional)"
+                label="Imagen frontal (opcional)"
                 multiple={false}
                 entries={element.frontal ? [element.frontal] : []}
                 onAdd={(entry) => onChange({ ...element, frontal: entry })}
@@ -176,7 +176,7 @@ function ElementCard({ index, element, onChange, onRemove }: ElementCardProps) {
             />
 
             <ImageSlot
-                label="Reference Images (optional, multiple)"
+                label="Imágenes de referencia (opcionales)"
                 multiple={true}
                 entries={element.refs}
                 onAdd={(entry) => onChange({ ...element, refs: [...element.refs, entry] })}
@@ -211,8 +211,8 @@ export function ElementsPanel({ elements, onChange }: ElementsPanelProps) {
         <div className="space-y-2">
             <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-muted-foreground">
-                    Elements{" "}
-                    <span className="font-normal text-[10px]">(reference in prompt as @Element1, @Element2…)</span>
+                    Elementos{" "}
+                    <span className="font-normal text-[10px]">(usa @Element1, @Element2… en el prompt)</span>
                 </p>
                 {elements.length < 6 && (
                     <Button
@@ -223,7 +223,7 @@ export function ElementsPanel({ elements, onChange }: ElementsPanelProps) {
                         onClick={addElement}
                     >
                         <Plus className="h-3 w-3" />
-                        Add
+                        Añadir
                     </Button>
                 )}
             </div>
@@ -250,7 +250,7 @@ export function ElementsPanel({ elements, onChange }: ElementsPanelProps) {
 
             {elements.length === 0 && (
                 <p className="text-[10px] text-muted-foreground italic">
-                    No elements added. Add elements to reference consistent characters or objects in your prompt.
+                    Añade elementos para mantener la apariencia de los personajes u objetos que menciones en el prompt.
                 </p>
             )}
         </div>

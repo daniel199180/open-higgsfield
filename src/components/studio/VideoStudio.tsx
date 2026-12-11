@@ -122,7 +122,7 @@ export function VideoStudio({ reuseTask }: VideoStudioProps) {
       const json = await res.json();
 
       if (!res.ok) {
-        setApiError(json.error ?? "Unknown error");
+        setApiError(json.error ?? "Error desconocido");
       } else {
         revalidateVideoTasks();
       }

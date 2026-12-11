@@ -45,7 +45,7 @@ const commandSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("save-project"), project: z.object({
         id: z.uuid().optional(), name: z.string().trim().min(1).max(100), brandId: z.uuid(),
         format: z.enum(["post-square", "post-portrait", "story", "carousel"]),
-        language: z.enum(["Español", "Português (Brasil)", "English"]),
+        language: z.literal("Español"),
         brief: z.string().trim().min(5).max(2000), modelId: z.string().min(1).max(500),
         slideCount: z.number().int().min(1).max(10), taskIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{6,100}$/)).max(10),
         status: z.enum(["draft", "generating", "completed", "partial"]),

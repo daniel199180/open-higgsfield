@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -81,7 +81,6 @@ export function CommandBar({ mode, onModeChange }: CommandBarProps) {
 }
 
 function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "video" | "image" | "carousel" }) {
-    const locale = useLocale();
     const t = useTranslations("studio");
     const tErrors = useTranslations("errors");
     const generationError = (body: GenerationErrorBody) => generationErrorText(body, tErrors);
@@ -811,7 +810,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 if (imageModel.media_slots.some(slot => slot.required)) throw new Error("Este modelo necesita una imagen inicial obligatoria. Elige otro modelo de imagen para el carrusel.");
                 const response = await fetch("/api/social/carousels", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: generationFields, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: locale.startsWith("pt") ? "Português (Brasil)" : locale.startsWith("en") ? "English" : "Español", autoStory: true }),
+                    body: JSON.stringify({ action: "create", name: brief.split(/[.!?\n]/)[0].slice(0, 100) || "Nuevo carrusel", brief, brandId: selectedBrand.id, companyId: companySelection.selectedId || undefined, characterId: selectedCharacter?.id, modelId: imageModelId, aspectRatio: sizeAspect, resolution: sizeResolution, fieldValues: generationFields, slideCount: carouselSlideCount, slidePrompts: carouselSlidePrompts, language: "Español", autoStory: true }),
                 });
                 const result = await response.json().catch(() => ({})) as { project?: SocialProject; error?: string };
                 if (!response.ok || !result.project) throw new Error(result.error || "No se pudo crear el carrusel.");

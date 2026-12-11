@@ -21,47 +21,32 @@ const spaceGrotesk = Space_Grotesk({
 export const metadata: Metadata = {
     metadataBase: new URL("https://openhiggs.techbe.me"),
     title: {
-        default: "Open-Higgsfield - Open-Source Higgsfield Alternative",
+        default: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
         template: "%s | Open-Higgsfield",
     },
-    description: "The open-source Higgsfield alternative for AI image and video generation with Freepik, Gemini, Vertex AI and Vercel AI Gateway.",
-    keywords: [
-        "AI image generator",
-        "AI video generator",
-        "open source AI studio",
-        "Higgsfield alternative",
-        "open source Higgsfield",
-        "Open-Higgsfield",
-        "Gemini image generation",
-        "Veo video generation",
-        "Vertex AI",
-        "Vercel AI Gateway",
-        "Freepik API",
-        "Flux image generator",
-        "Kling video generator",
-    ],
+    description: "Estudio de código abierto para generar imágenes y videos con IA usando Freepik, Gemini, Vertex AI y Vercel AI Gateway.",
+    keywords: ["generador de imágenes con IA", "generador de videos con IA", "estudio de código abierto", "Open-Higgsfield", "Gemini", "Veo", "Vertex AI", "Vercel AI Gateway", "Freepik", "Flux", "Kling"],
     authors: [{ name: "TechBe", url: "https://techbe.me" }],
     creator: "TechBe",
     applicationName: "Open-Higgsfield",
     alternates: {
-        canonical: "/",
+        canonical: "/es",
         languages: {
-            "en": "/en",
-            "pt-BR": "/pt-BR",
+            es: "/es",
         },
     },
     openGraph: {
         type: "website",
         url: "https://openhiggs.techbe.me",
         siteName: "Open-Higgsfield",
-        title: "Open-Higgsfield - Open-Source Higgsfield Alternative",
-        description: "Generate AI images and videos across multiple providers from one free, self-hostable studio.",
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Open-Higgsfield AI image and video studio" }],
+        title: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
+        description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Estudio de imágenes y videos con IA de Open-Higgsfield" }],
     },
     twitter: {
         card: "summary_large_image",
-        title: "Open-Higgsfield - Open-Source Higgsfield Alternative",
-        description: "Generate AI images and videos across multiple providers from one free, self-hostable studio.",
+        title: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
+        description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
         images: ["/og-image.png"],
     },
     icons: { icon: "/icon.svg" },
@@ -69,17 +54,14 @@ export const metadata: Metadata = {
 
 export default async function LocaleLayout({
     children,
-    params,
 }: {
     children: React.ReactNode;
-    params: Promise<{ locale: string }>;
 }) {
-    const { locale } = await params;
     await headers(); // Per-request CSP nonce; do not statically cache this document.
     const messages = await getMessages();
 
     return (
-        <html lang={locale} className="dark" suppressHydrationWarning>
+        <html lang="es" className="dark" suppressHydrationWarning>
             <body className={`${manrope.variable} ${spaceGrotesk.variable}`}>
                 <NextIntlClientProvider messages={messages}>
                     <TooltipProvider>{children}</TooltipProvider>

@@ -1,5 +1,6 @@
 "use client";
 
+import { modelOptionLabel } from "@/i18n/model-option";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -199,7 +200,7 @@ export function SettingsPanel({ model, variantId, values, onChange, hideAspectRa
                 </SelectTrigger>
                 <SelectContent>
                   {(field.options ?? []).map((opt) => (
-                    <SelectItem key={opt} value={opt} className="text-xs">{opt}</SelectItem>
+                    <SelectItem key={opt} value={opt} className="text-xs">{modelOptionLabel(opt)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

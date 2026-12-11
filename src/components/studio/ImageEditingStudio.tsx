@@ -129,7 +129,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                                     <HiddenMedia hidden={doc.hiddenByDefault} className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}`} alt="" className="h-full w-full rounded object-contain" /></HiddenMedia>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{doc.title}</p>
-                                        <p className="text-xs text-white/50">{doc.versions} versiones · {new Date(doc.updatedAt).toLocaleString()}</p>
+                                        <p className="text-xs text-white/50">{doc.versions} versiones · {new Date(doc.updatedAt).toLocaleString("es")}</p>
                                         <div className="mt-2 flex flex-wrap gap-2">
                                             <button type="button" disabled={uploading} onClick={() => openDocument(doc)} className="text-xs font-semibold text-[#ff4d4d] hover:underline disabled:opacity-50">Abrir</button>
                                             <button type="button" disabled={uploading} onClick={() => void duplicateDocument(doc)} className="text-xs text-white/75 hover:underline disabled:opacity-50">Duplicar</button>

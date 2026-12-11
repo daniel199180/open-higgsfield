@@ -11,7 +11,7 @@ async function fetchSummary(url: string): Promise<UsageSummary> {
     if (!response.ok) throw new Error(result.error || "No se pudo consultar el consumo.");
     return result;
 }
-const number = (value: number | null | undefined) => value == null ? "No informado" : value.toLocaleString();
+const number = (value: number | null | undefined) => value == null ? "No informado" : value.toLocaleString("es");
 function sum(groups: UsageGroup[], key: "costUsd" | "totalTokens" | "estimateMin" | "estimateMax") {
     const values = groups.map(g => g[key]).filter(v => v != null);
     return values.length ? values.reduce((a, b) => a + b, 0) : null;
@@ -41,7 +41,7 @@ export function UsagePanel({ open, onOpenChange }: { open: boolean; onOpenChange
             </section>;
         })}
         {data && !keys.length && <p className="text-sm text-white/50">Conecta una API para empezar a registrar consumo.</p>}
-        {!!data?.recent.length && <details className="border-t border-white/10 pt-3"><summary className="cursor-pointer text-sm">Últimas 50 solicitudes · coste por generación</summary><div className="mt-3 space-y-2">{data.recent.map(row => <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-white/[.025] p-3 text-xs" key={row.id}><div>{row.label}<p className="mt-1 text-white/40">{new Date(row.created).toLocaleString()} · {row.source} · {row.status}</p></div><div className="text-right">{usd(row.costUsd)}<p className="mt-1 text-white/50">{number(row.totalTokens)} tokens</p></div></div>)}</div></details>}
+        {!!data?.recent.length && <details className="border-t border-white/10 pt-3"><summary className="cursor-pointer text-sm">Últimas 50 solicitudes · coste por generación</summary><div className="mt-3 space-y-2">{data.recent.map(row => <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-white/[.025] p-3 text-xs" key={row.id}><div>{row.label}<p className="mt-1 text-white/40">{new Date(row.created).toLocaleString("es")} · {row.source} · {row.status}</p></div><div className="text-right">{usd(row.costUsd)}<p className="mt-1 text-white/50">{number(row.totalTokens)} tokens</p></div></div>)}</div></details>}
     </DialogContent></Dialog>;
 }
 function Metric({ title, value, note }: { title: string; value: string; note: string }) {

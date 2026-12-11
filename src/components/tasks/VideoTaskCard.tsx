@@ -60,7 +60,7 @@ export function VideoTaskCard({ task, onDelete, onReuse }: VideoTaskCardProps) {
         if (timer) clearInterval(timer);
       } else if (event.type === "failed" || event.type === "error" || event.type === "timeout") {
         setStatus(event.type === "timeout" ? "FAILED" : (event.status ?? "FAILED").toUpperCase());
-        setErrorMsg(event.message ?? "Generation failed");
+        setErrorMsg(event.message ?? "Falló la generación");
         isDone.current = true;
         es.close();
         if (timer) clearInterval(timer);

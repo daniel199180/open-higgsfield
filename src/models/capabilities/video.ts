@@ -16,13 +16,13 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: true,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image" },
-            { id: "end_image", label: "End frame", kind: "image" },
+            { id: "start_image", label: "Fotograma inicial", kind: "image" },
+            { id: "end_image", label: "Fotograma final", kind: "image" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true, description: "Generate native audio for the video." },
-            { id: "multi_shot", label: "Multi-shot Mode", type: "checkbox", default: false, description: "Enable multi-scene video generation." },
-            { id: "shot_type", label: "Shot Type", type: "select", default: "customize", options: ["customize", "intelligent"], description: "'customize': define shots manually. 'intelligent': auto-segments." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true, description: "Genera audio para el video." },
+            { id: "multi_shot", label: "Modo de varios planos", type: "checkbox", default: false, description: "Permite generar un video con varias escenas." },
+            { id: "shot_type", label: "Tipo de plano", type: "select", default: "customize", options: ["customize", "intelligent"], description: "El modo personalizado permite definir los planos. El modo inteligente los divide automáticamente." },
         ],
     },
     "kling-v3-std": {
@@ -36,13 +36,13 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: true,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image" },
-            { id: "end_image", label: "End frame", kind: "image" },
+            { id: "start_image", label: "Fotograma inicial", kind: "image" },
+            { id: "end_image", label: "Fotograma final", kind: "image" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true, description: "Generate native audio for the video." },
-            { id: "multi_shot", label: "Multi-shot Mode", type: "checkbox", default: false, description: "Enable multi-scene video generation." },
-            { id: "shot_type", label: "Shot Type", type: "select", default: "customize", options: ["customize", "intelligent"], description: "'customize': define shots manually. 'intelligent': auto-segments." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true, description: "Genera audio para el video." },
+            { id: "multi_shot", label: "Modo de varios planos", type: "checkbox", default: false, description: "Permite generar un video con varias escenas." },
+            { id: "shot_type", label: "Tipo de plano", type: "select", default: "customize", options: ["customize", "intelligent"], description: "El modo personalizado permite definir los planos. El modo inteligente los divide automáticamente." },
         ],
     },
     "kling-v3-omni-pro": {
@@ -56,12 +56,12 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image" },
-            { id: "end_image", label: "End frame", kind: "image" },
-            { id: "video", label: "Video reference", kind: "video" },
+            { id: "start_image", label: "Fotograma inicial", kind: "image" },
+            { id: "end_image", label: "Fotograma final", kind: "image" },
+            { id: "video", label: "Video de referencia", kind: "video" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true, description: "Generate native audio for the video." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true, description: "Genera audio para el video." },
         ],
     },
     "kling-v3-omni-std": {
@@ -75,12 +75,12 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image" },
-            { id: "end_image", label: "End frame", kind: "image" },
-            { id: "video", label: "Video reference", kind: "video" },
+            { id: "start_image", label: "Fotograma inicial", kind: "image" },
+            { id: "end_image", label: "Fotograma final", kind: "image" },
+            { id: "video", label: "Video de referencia", kind: "video" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true, description: "Generate native audio for the video." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true, description: "Genera audio para el video." },
         ],
     },
     "kling-v3-motion-control-pro": {
@@ -94,11 +94,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Character image", kind: "image" },
-            { id: "video", label: "Motion video", kind: "video", required: true },
+            { id: "image", label: "Imagen del personaje", kind: "image" },
+            { id: "video", label: "Video de movimiento", kind: "video", required: true },
         ],
         custom_fields: [
-            { id: "character_orientation", label: "Character Orientation", type: "select", default: "video", options: ["video", "image"], description: "Use 'video' to follow video movements. 'image' for character pose." },
+            { id: "character_orientation", label: "Orientación del personaje", type: "select", default: "video", options: ["video", "image"], description: "Elige video para seguir sus movimientos o imagen para usar la pose del personaje." },
         ],
     },
     "kling-v3-motion-control-std": {
@@ -112,11 +112,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: true, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Character image", kind: "image" },
-            { id: "video", label: "Motion video", kind: "video", required: true },
+            { id: "image", label: "Imagen del personaje", kind: "image" },
+            { id: "video", label: "Video de movimiento", kind: "video", required: true },
         ],
         custom_fields: [
-            { id: "character_orientation", label: "Character Orientation", type: "select", default: "video", options: ["video", "image"], description: "Use 'video' to follow video movements. 'image' for character pose." },
+            { id: "character_orientation", label: "Orientación del personaje", type: "select", default: "video", options: ["video", "image"], description: "Elige video para seguir sus movimientos o imagen para usar la pose del personaje." },
         ],
     },
     "runway-gen-4-5": {
@@ -137,7 +137,7 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Reference image", kind: "image" },
+            { id: "image", label: "Imagen de referencia", kind: "image" },
         ],
         custom_fields: [],
     },
@@ -159,13 +159,13 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "character_image", label: "Character (image)", kind: "image" },
-            { id: "character_video", label: "Character (video)", kind: "video" },
-            { id: "reference_video", label: "Performance video", kind: "video", required: true },
+            { id: "character_image", label: "Personaje (imagen)", kind: "image" },
+            { id: "character_video", label: "Personaje (video)", kind: "video" },
+            { id: "reference_video", label: "Video de actuación", kind: "video", required: true },
         ],
         custom_fields: [
-            { id: "body_control", label: "Body Control", type: "checkbox", default: true, description: "Enables gesture and body movement control." },
-            { id: "expression_intensity", label: "Expression Intensity", type: "number", default: 3, minimum: 1, maximum: 5, description: "Facial expression intensity (1–5)." },
+            { id: "body_control", label: "Control corporal", type: "checkbox", default: true, description: "Permite controlar los gestos y el movimiento corporal." },
+            { id: "expression_intensity", label: "Intensidad de la expresión", type: "number", default: 3, minimum: 1, maximum: 5, description: "Intensidad de la expresión facial (1–5)." },
         ],
     },
     "wan-v2-7": {
@@ -185,9 +185,9 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: true, elements: false,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image" },
-            { id: "end_image", label: "End frame", kind: "image" },
-            { id: "video", label: "Video to extend", kind: "video" },
+            { id: "start_image", label: "Fotograma inicial", kind: "image" },
+            { id: "end_image", label: "Fotograma final", kind: "image" },
+            { id: "video", label: "Video que se va a extender", kind: "video" },
         ],
         custom_fields: [],
     },
@@ -205,11 +205,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "First frame", kind: "image" },
-            { id: "end_image", label: "Last frame", kind: "image" },
+            { id: "image", label: "Primer fotograma", kind: "image" },
+            { id: "end_image", label: "Último fotograma", kind: "image" },
         ],
         custom_fields: [
-            { id: "prompt_optimizer", label: "Prompt Optimizer", type: "checkbox", default: true, description: "Automatically optimize the prompt to improve generation quality." },
+            { id: "prompt_optimizer", label: "Optimizar el prompt", type: "checkbox", default: true, description: "Optimiza el prompt automáticamente para mejorar la calidad." },
         ],
     },
     "seedance-1-5-pro": {
@@ -233,11 +233,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Reference image", kind: "image" },
+            { id: "image", label: "Imagen de referencia", kind: "image" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true, description: "Generate synchronized audio (dialogue, foley, music) from the prompt." },
-            { id: "camera_fixed", label: "Fixed Camera", type: "checkbox", default: false, description: "Lock the camera position (tripod shot)." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true, description: "Genera diálogos, efectos de sonido y música sincronizados a partir del prompt." },
+            { id: "camera_fixed", label: "Cámara fija", type: "checkbox", default: false, description: "Fija la posición de la cámara como en un plano con trípode." },
         ],
     },
     "pixverse-v5": {
@@ -254,7 +254,7 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: false, style: true,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Reference image", kind: "image" },
+            { id: "image", label: "Imagen de referencia", kind: "image" },
         ],
         custom_fields: [],
     },
@@ -272,8 +272,8 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: true, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "start_image", label: "Start frame", kind: "image", required: true },
-            { id: "end_image", label: "End frame", kind: "image", required: true },
+            { id: "start_image", label: "Fotograma inicial", kind: "image", required: true },
+            { id: "end_image", label: "Fotograma final", kind: "image", required: true },
         ],
         custom_fields: [],
     },
@@ -291,11 +291,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Reference image", kind: "image" },
+            { id: "image", label: "Imagen de referencia", kind: "image" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: false, description: "Generate synchronized audio for the video." },
-            { id: "fps", label: "FPS", type: "select", default: "25", options: ["25", "50"], description: "Frames per second. 50 FPS only available for durations up to 10s." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: false, description: "Genera audio sincronizado para el video." },
+            { id: "fps", label: "FPS", type: "select", default: "25", options: ["25", "50"], description: "Fotogramas por segundo. 50 FPS está disponible para videos de hasta 10 segundos." },
         ],
     },
     "ltx-2-fast": {
@@ -312,11 +312,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Reference image", kind: "image" },
+            { id: "image", label: "Imagen de referencia", kind: "image" },
         ],
         custom_fields: [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: false, description: "Generate synchronized audio for the video." },
-            { id: "fps", label: "FPS", type: "select", default: "25", options: ["25", "50"], description: "Frames per second. 50 FPS only for durations up to 10s at 1080p." },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: false, description: "Genera audio sincronizado para el video." },
+            { id: "fps", label: "FPS", type: "select", default: "25", options: ["25", "50"], description: "Fotogramas por segundo. A 1080p, 50 FPS está disponible para videos de hasta 10 segundos." },
         ],
     },
     "omni-human-1-5": {
@@ -333,11 +333,11 @@ export const VIDEO_CAPABILITIES: Record<string, ModelCapabilities> = {
         negative_prompt: false, cfg_scale: false, style: false,
         shot_type: false, prompt_expansion: false, elements: false,
         media_slots: [
-            { id: "image", label: "Character image", kind: "image", required: true },
-            { id: "audio", label: "Audio track", kind: "audio", required: true },
+            { id: "image", label: "Imagen del personaje", kind: "image", required: true },
+            { id: "audio", label: "Pista de audio", kind: "audio", required: true },
         ],
         custom_fields: [
-            { id: "turbo_mode", label: "Turbo Mode", type: "checkbox", default: false, description: "Faster generation with potentially reduced quality." },
+            { id: "turbo_mode", label: "Modo turbo", type: "checkbox", default: false, description: "Acelera la generación. La calidad puede disminuir." },
         ],
     },
     ...EXTERNAL_VIDEO_CAPABILITIES,

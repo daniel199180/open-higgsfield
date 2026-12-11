@@ -1,5 +1,6 @@
 "use client";
 
+import { modelOptionLabel } from "@/i18n/model-option";
 import type { ModelCapabilities } from "@/models/capabilities/types";
 import type { SettingsValues } from "@/components/studio/SettingsPanel";
 import { ControlChoices } from "./ControlChoices";
@@ -18,16 +19,16 @@ export function VideoControlsPill({ model, settings, onSettingsChange }: Props) 
         {model.negative_prompt && <label>Prompt negativo
             <input className={inputClass} value={settings.negativePrompt} onChange={e => update({ negativePrompt: e.target.value })} />
         </label>}
-        {model.cfg_scale && <label>CFG Scale · {settings.cfgScale.toFixed(2)}
+        {model.cfg_scale && <label>Escala CFG · {settings.cfgScale.toFixed(2)}
             <input type="range" min="0" max="1" step="0.01" value={settings.cfgScale} className="block w-full accent-red-500"
                 onChange={e => update({ cfgScale: e.target.valueAsNumber })} />
         </label>}
-        {!model.custom_fields.some(f => f.id === "seed") && <label>Seed
+        {!model.custom_fields.some(f => f.id === "seed") && <label>Semilla
             <input type="number" className={inputClass} value={settings.seed} onChange={e => update({ seed: e.target.value })} />
         </label>}
-        {model.shot_type && <ControlChoices label="Tipo de plano" options={[["single","Single"],["multi","Multi"]]}
+        {model.shot_type && <ControlChoices label="Tipo de plano" options={[["single","Plano único"],["multi","Varios planos"]]}
             selected={[settings.shotType]} onSelect={shotType => update({ shotType })} />}
-        {model.style && <ControlChoices label="Estilo" options={["none", "anime", "3d", "clay", "cyberpunk", "comic"].map(s => [s, s])}
+        {model.style && <ControlChoices label="Estilo" options={["none", "anime", "3d", "clay", "cyberpunk", "comic"].map(s => [s, modelOptionLabel(s)])}
             selected={[settings.style]} onSelect={style => update({ style })} />}
         <ModelFields fields={model.custom_fields} values={settings.fieldValues}
             onChange={(id, value) => update({ fieldValues: { ...settings.fieldValues, [id]: value },

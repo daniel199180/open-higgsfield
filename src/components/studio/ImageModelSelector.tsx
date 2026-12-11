@@ -1,5 +1,6 @@
 "use client";
 
+import { modelOptionLabel } from "@/i18n/model-option";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { IMAGE_CAPABILITIES_LIST, IMAGE_CAPABILITY_GROUPS, getImageCapabilitiesByGroup } from "@/models/capabilities/image";
@@ -87,7 +88,7 @@ export function ImageModelSelector({ selectedModelId, onModelChange }: ImageMode
                   {m.label}
                   {m.category && (
                     <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${CATEGORY_COLORS[m.category] ?? "bg-muted text-muted-foreground"}`}>
-                      {m.category}
+                      {modelOptionLabel(m.category)}
                     </span>
                   )}
                 </button>

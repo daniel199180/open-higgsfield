@@ -55,10 +55,10 @@ function googleImageCapability(options: {
         media_slots: [
             {
                 id: "reference_images",
-                label: "Reference images",
+                label: "Imágenes de referencia",
                 kind: "image",
                 multiple: true,
-                description: "Optional images to edit or use as visual references",
+                description: "Imágenes opcionales para editar o usar como referencia visual",
             },
         ],
         custom_fields: [],
@@ -111,13 +111,13 @@ function gatewayImageCapability(options: {
         elements: false,
         media_slots: options.acceptsReferences ? [{
             id: "reference_images",
-            label: "Reference images",
+            label: "Imágenes de referencia",
             kind: "image",
             multiple: true,
-            description: "Optional images to edit or use as visual references",
+            description: "Imágenes opcionales para editar o usar como referencia visual",
         }] : [],
         custom_fields: [
-            { id: "n", label: "Images", type: "number", default: 1, minimum: 1, maximum: 4 },
+            { id: "n", label: "Imágenes", type: "number", default: 1, minimum: 1, maximum: 4 },
         ],
         size_ui: {
             width_field: "width",
@@ -232,10 +232,10 @@ function videoCapability(options: {
 }): ModelCapabilities {
     const slots: ModelCapabilities["media_slots"] = [];
     if (options.imageRequired || options.supportsEndFrame) {
-        slots.push({ id: "start_image", label: "Start frame", kind: "image", required: options.imageRequired });
+        slots.push({ id: "start_image", label: "Fotograma inicial", kind: "image", required: options.imageRequired });
     }
     if (options.supportsEndFrame) {
-        slots.push({ id: "end_image", label: "End frame", kind: "image" });
+        slots.push({ id: "end_image", label: "Fotograma final", kind: "image" });
     }
 
     return {
@@ -261,7 +261,7 @@ function videoCapability(options: {
         elements: false,
         media_slots: slots,
         custom_fields: options.generateAudio === false ? [] : [
-            { id: "generate_audio", label: "Generate Audio", type: "checkbox", default: true },
+            { id: "generate_audio", label: "Generar audio", type: "checkbox", default: true },
         ],
     };
 }

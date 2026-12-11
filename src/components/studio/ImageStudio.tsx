@@ -1,5 +1,6 @@
 "use client";
 
+import { modelOptionLabel } from "@/i18n/model-option";
 import { useState, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -59,7 +60,7 @@ function SlotUploader({ label, multiple, required, value, onChange }: SlotUpload
       >
         <Upload className="h-4 w-4 text-muted-foreground" />
         <span className="text-[11px] text-muted-foreground">
-          {multiple ? "Click to add files" : "Click to upload"}
+          {multiple ? "Pulsa para añadir archivos" : "Pulsa para subir un archivo"}
         </span>
         <input
           type="file"
@@ -181,7 +182,7 @@ export function ImageStudio({ reuseTask }: ImageStudioProps) {
       const json = await res.json();
 
       if (!res.ok) {
-        setApiError(json.error ?? "Unknown error");
+        setApiError(json.error ?? "Error desconocido");
       } else {
         revalidateImageTasks();
       }
@@ -301,7 +302,7 @@ export function ImageStudio({ reuseTask }: ImageStudioProps) {
                     </SelectTrigger>
                     <SelectContent>
                       {field.options.map((o) => (
-                        <SelectItem key={o} value={o} className="text-xs">{o}</SelectItem>
+                        <SelectItem key={o} value={o} className="text-xs">{modelOptionLabel(o)}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

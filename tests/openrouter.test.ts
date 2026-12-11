@@ -9,8 +9,7 @@ import type { ProviderGenerationRequest } from "../src/providers/types";
 import sharp from "sharp";
 import { createTranslator } from "use-intl/core";
 import { generationErrorText } from "../src/lib/generation-error-text";
-import en from "../src/messages/en.json";
-import pt from "../src/messages/pt-BR.json";
+import messages from "../src/messages/es.json";
 
 test("OpenRouter errors expose only closed codes, never upstream secrets", () => {
     const cases: [number, string][] = [
@@ -28,14 +27,12 @@ test("OpenRouter errors expose only closed codes, never upstream secrets", () =>
     assert.equal(openRouterFailure(404, { error: { message: "No endpoints found matching your data policy" } }).code, "ERR_OPENROUTER_PRIVACY");
 });
 
-test("generator and editor display the field, reference limit and searchable ID in either locale", () => {
-    for (const [locale, messages] of [["en", en], ["pt-BR", pt]] as const) {
-        const t = createTranslator({ locale, messages, namespace: "errors" });
-        assert.match(generationErrorText({ error: "ERR_OPENROUTER_INVALID_OPTION", field: "quality" }, t)!, /quality/);
-        assert.match(generationErrorText({ error: "ERR_OPENROUTER_REFERENCE_LIMIT", limit: 14 }, t)!, /14/);
-        assert.match(generationErrorText({ error: "ERR_OPENROUTER_PARAMETERS", reference: "HIG-123" }, t)!, /Hig ID HIG-123/);
-        assert.equal(generationErrorText({ error: "Existing error" }, t), "Existing error");
-    }
+test("generator and editor display the field, reference limit and searchable ID in Spanish", () => {
+    const t = createTranslator({ locale: "es", messages, namespace: "errors" });
+    assert.match(generationErrorText({ error: "ERR_OPENROUTER_INVALID_OPTION", field: "quality" }, t)!, /quality/);
+    assert.match(generationErrorText({ error: "ERR_OPENROUTER_REFERENCE_LIMIT", limit: 14 }, t)!, /14/);
+    assert.match(generationErrorText({ error: "ERR_OPENROUTER_PARAMETERS", reference: "HIG-123" }, t)!, /Hig ID HIG-123/);
+    assert.equal(generationErrorText({ error: "Existing error" }, t), "Existing error");
 });
 
 test("OpenRouter adapter: request contract, responses, safe failures and no retries", async (t) => {

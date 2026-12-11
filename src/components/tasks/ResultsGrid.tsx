@@ -34,7 +34,7 @@ function formatFailureMessage(rawMessage: string | undefined, status: string | u
 
     if (!raw || generic.has(normalized)) {
         const currentStatus = (status ?? "FAILED").toUpperCase();
-        return `Task failed (${currentStatus}) with no details returned by API.`;
+        return `La tarea terminó con el estado ${currentStatus}. La API no devolvió más detalles.`;
     }
     return raw;
 }
@@ -107,13 +107,13 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                     <div>
                         <p className="text-sm font-medium" style={{ color: "rgba(244,247,251,.44)" }}>{t("empty")}</p>
                         <p className="text-xs mt-1" style={{ color: "rgba(244,247,251,.28)" }}>
-                            {mode === "video" ? "Generate a video to see results here" : "Generate an image to see results here"}
+                            {mode === "video" ? "Genera un video para verlo aquí." : "Genera una imagen para verla aquí."}
                         </p>
                     </div>
                 </div>
             ) : (
                 <div className="p-5">
-                    <div className="flex flex-wrap gap-[18px]">
+                    <div className="isolate flex flex-wrap gap-[18px]">
                         <AnimatePresence mode="popLayout">
                             {mode === "video" &&
                                 (videoTasks as VideoTask[]).map((task) => (
@@ -240,7 +240,7 @@ function VideoResultCard({
                 if (timer) clearInterval(timer);
             } else if (event.type === "failed" || event.type === "error" || event.type === "timeout") {
                 setStatus(event.status ?? "FAILED");
-                setErrorMsg(event.message ?? "Generation failed");
+                setErrorMsg(event.message ?? "Falló la generación");
                 isDone.current = true;
                 es.close();
                 if (timer) clearInterval(timer);
@@ -482,7 +482,7 @@ function ImageResultCard({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                         src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=1`}
-                        alt={task.prompt ?? `Image ${idx + 1}`}
+                        alt={task.prompt ?? `Imagen ${idx + 1}`}
                         className="h-full w-auto max-w-none object-cover rounded-[18px]"
                         loading="lazy"
                     />

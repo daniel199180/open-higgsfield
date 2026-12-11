@@ -54,12 +54,12 @@ const OVERRIDES: Record<string, FrontendOverrides> = {
     },
     "runway-act-two": {
         attachment_roles: [
-            { id: "character_image", label: "Character (image)", kind: "image", path: "character.uri", set_fields: { "character.type": "image" } },
-            { id: "character_video", label: "Character (video)", kind: "video", path: "character.uri", set_fields: { "character.type": "video" } },
-            { id: "reference_video", label: "Performance video", kind: "video", path: "reference.uri", required: true, set_fields: { "reference.type": "video" } },
+            { id: "character_image", label: "Personaje (imagen)", kind: "image", path: "character.uri", set_fields: { "character.type": "image" } },
+            { id: "character_video", label: "Personaje (video)", kind: "video", path: "character.uri", set_fields: { "character.type": "video" } },
+            { id: "reference_video", label: "Video de actuación", kind: "video", path: "reference.uri", required: true, set_fields: { "reference.type": "video" } },
         ],
         attachment_groups: [{
-            id: "character_source", label: "character", roles: ["character_image", "character_video"], min: 1, max: 1,
+            id: "character_source", label: "personaje", roles: ["character_image", "character_video"], min: 1, max: 1,
         }],
     },
     "pixverse-v5-transition": {

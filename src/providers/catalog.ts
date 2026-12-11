@@ -106,10 +106,10 @@ function hasParameter(parameters: Record<string, unknown>, key: string): boolean
 
 function appendImageParameterFields(fields: CustomFieldCapability[], supported: Record<string, unknown>): void {
     const selects: Array<[string, string]> = [
-        ["quality", "Quality"],
-        ["complexity", "Complexity"],
-        ["output_format", "Output format"],
-        ["background", "Background"],
+        ["quality", "Calidad"],
+        ["complexity", "Complejidad"],
+        ["output_format", "Formato de salida"],
+        ["background", "Fondo"],
     ];
     for (const [id, label] of selects) {
         const options = fieldOptions(supported[id]);
@@ -117,19 +117,19 @@ function appendImageParameterFields(fields: CustomFieldCapability[], supported: 
     }
     if (hasParameter(supported, "n")) {
         const bounds = numericBounds(supported.n, 1, 1);
-        fields.push({ id: "n", label: "Images", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
+        fields.push({ id: "n", label: "Imágenes", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
     }
     if (hasParameter(supported, "output_compression")) {
         const bounds = numericBounds(supported.output_compression, 0, 100);
-        fields.push({ id: "output_compression", label: "Compression", type: "number", default: bounds.max, minimum: bounds.min, maximum: bounds.max });
+        fields.push({ id: "output_compression", label: "Compresión", type: "number", default: bounds.max, minimum: bounds.min, maximum: bounds.max });
     }
     if (hasParameter(supported, "frame_count")) {
         const bounds = numericBounds(supported.frame_count, 2, 64);
-        fields.push({ id: "frame_count", label: "GIF frames", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
+        fields.push({ id: "frame_count", label: "Fotogramas del GIF", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
     }
     if (hasParameter(supported, "frame_duration_ms")) {
         const bounds = numericBounds(supported.frame_duration_ms, 20, 2000);
-        fields.push({ id: "frame_duration_ms", label: "GIF frame duration (ms)", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
+        fields.push({ id: "frame_duration_ms", label: "Duración del fotograma GIF (ms)", type: "number", default: bounds.min, minimum: bounds.min, maximum: bounds.max });
     }
 }
 
@@ -155,9 +155,9 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
             const customFields: CustomFieldCapability[] = [];
             const ratios = fieldOptions(supported.aspect_ratio);
             const resolutions = fieldOptions(supported.resolution);
-            if (ratios.length) customFields.push({ id: "aspect_ratio", label: "Aspect ratio", type: "select", options: ratios, default: ratios[0] });
-            if (resolutions.length) customFields.push({ id: "resolution", label: "Resolution", type: "select", options: resolutions, default: resolutions[0] });
-            if (supported.seed) customFields.push({ id: "seed", label: "Seed", type: "number" });
+            if (ratios.length) customFields.push({ id: "aspect_ratio", label: "Relación de aspecto", type: "select", options: ratios, default: ratios[0] });
+            if (resolutions.length) customFields.push({ id: "resolution", label: "Resolución", type: "select", options: resolutions, default: resolutions[0] });
+            if (supported.seed) customFields.push({ id: "seed", label: "Semilla", type: "number" });
             appendImageParameterFields(customFields, supported);
             return baseCapability({
                 id: runtimeId("openrouter", "image", connection.id, id),
@@ -174,7 +174,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
                 // GPT Image and Nano Banana accept input references even when
                 // a provider catalog omits input_modalities for that endpoint.
                 media_slots: (architecture.input_modalities ?? []).includes("image") || isCarouselProviderModel("openrouter", id, String(model.name ?? ""))
-                    ? [{ id: "input_references", label: "Reference images", kind: "image", multiple: true, maxItems: numericField(supported.input_references) }] : [],
+                    ? [{ id: "input_references", label: "Imágenes de referencia", kind: "image", multiple: true, maxItems: numericField(supported.input_references) }] : [],
                 custom_fields: customFields,
                 sort_key: 7000 - index,
             });
@@ -207,7 +207,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
         ];
         const frameSlots = (model.supported_frame_images as unknown[] | undefined)?.map((role) => ({
             id: role === "last_frame" ? "end_image" : "start_image",
-            label: role === "last_frame" ? "Last frame" : "First frame",
+            label: role === "last_frame" ? "Último fotograma" : "Primer fotograma",
             kind: "image" as const,
         })) ?? [];
         return baseCapability({
@@ -225,7 +225,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
             aspect_ratio: ratios.length ? { options: ratios.map((ratio) => [ratio, ratio] as [string, string]), default: [ratios[0], ratios[0]] } : false,
             resolution_variant: resolutions.length ? { options: resolutions, default: resolutions[0] } : false,
             media_slots: [...frameSlots, ...referenceSlots],
-            custom_fields: model.generate_audio ? [{ id: "generate_audio", label: "Generate audio", type: "checkbox", default: true }] : [],
+            custom_fields: model.generate_audio ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: true }] : [],
             sort_key: 7000 - index,
         });
     });
@@ -257,8 +257,8 @@ function higgsfieldCatalog(connection: ProviderConnection, mediaType: MediaType)
         duration: mediaType === "video" ? { options: (model as { durations?: string[] }).durations ?? [], default: (model as { durations?: string[] }).durations?.[0] } : false,
         aspect_ratio: model.ratios.length ? { options: model.ratios.map((ratio) => [ratio, ratio] as [string, string]), default: [model.ratios[0], model.ratios[0]] } : false,
         resolution_variant: model.resolutions.length ? { options: model.resolutions, default: model.resolutions[0] } : false,
-        media_slots: mediaType === "video" ? [{ id: "start_image", label: "Start frame", kind: "image" }, { id: "end_image", label: "End frame", kind: "image" }] : [],
-        custom_fields: mediaType === "video" ? [{ id: "generate_audio", label: "Generate audio", type: "checkbox", default: true }] : [],
+        media_slots: mediaType === "video" ? [{ id: "start_image", label: "Fotograma inicial", kind: "image" }, { id: "end_image", label: "Fotograma final", kind: "image" }] : [],
+        custom_fields: mediaType === "video" ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: true }] : [],
         sort_key: 6000 - index,
     }));
 }
@@ -287,7 +287,7 @@ async function apiMarketCatalog(connection: ProviderConnection, mediaType: Media
             duration: mediaType === "video" ? { options: ["5", "10"], default: "5" } : false,
             aspect_ratio: { options: [["16:9", "16:9"], ["9:16", "9:16"], ["1:1", "1:1"]], default: ["16:9", "16:9"] },
             resolution_variant: mediaType === "video" ? { options: ["720p", "1080p"], default: "720p" } : false,
-            media_slots: mediaType === "video" ? [{ id: "start_image", label: "Start frame", kind: "image" }] : [],
+            media_slots: mediaType === "video" ? [{ id: "start_image", label: "Fotograma inicial", kind: "image" }] : [],
             custom_fields: [],
             sort_key: 5000 - index,
         }));
@@ -360,7 +360,7 @@ function apimartCapabilities(connection: ProviderConnection, mediaType: MediaTyp
         custom_fields: image
             ? (() => {
                 const fields: CustomFieldCapability[] = [];
-                if (displayResolutions.length) fields.push({ id: "resolution", label: "Resolution", type: "select", options: displayResolutions, default: displayResolutions[0] });
+                if (displayResolutions.length) fields.push({ id: "resolution", label: "Resolución", type: "select", options: displayResolutions, default: displayResolutions[0] });
                 appendImageParameterFields(fields, supported);
                 return fields;
             })()
@@ -407,15 +407,15 @@ async function openUncensoredCatalog(connection: ProviderConnection, mediaType: 
             const operations = stringList(model.operations).map((value) => value.toLowerCase());
             const sizes = stringList(model.sizes ?? model.size_options);
             const fields: CustomFieldCapability[] = [
-                { id: "n", label: "Images", type: "number", default: 1, minimum: 1, maximum: 4 },
+                { id: "n", label: "Imágenes", type: "number", default: 1, minimum: 1, maximum: 4 },
             ];
-            if (sizes.length) fields.push({ id: "size", label: "Size", type: "select", options: sizes, default: sizes[0] });
+            if (sizes.length) fields.push({ id: "size", label: "Tamaño", type: "select", options: sizes, default: sizes[0] });
             return baseCapability({
                 id: runtimeId("openuncensored", "image", connection.id, id), label,
                 family: "OpenUncensored", variant: id, group: "OpenUncensored Images", category: operations.includes("edit") ? "Generate / Edit" : "Generate",
                 provider: "openuncensored", provider_model_id: id, provider_connection_id: connection.id, provider_mode: "native-image",
                 size: false, negative_prompt: true,
-                media_slots: operations.includes("edit") ? [{ id: "reference_images", label: "Reference images", kind: "image", multiple: true }] : [],
+                media_slots: operations.includes("edit") ? [{ id: "reference_images", label: "Imágenes de referencia", kind: "image", multiple: true }] : [],
                 custom_fields: fields, sort_key: 6500 - index,
             });
         }
@@ -428,8 +428,8 @@ async function openUncensoredCatalog(connection: ProviderConnection, mediaType: 
             provider: "openuncensored", provider_model_id: id, provider_connection_id: connection.id, provider_mode: "video",
             duration: seconds.length ? { options: seconds, default: String(model.default_seconds ?? seconds[0]) } : false,
             resolution_variant: resolutions.length ? { options: resolutions, default: String(model.default_resolution ?? resolutions[0]) } : false,
-            media_slots: [{ id: "start_image", label: "Start frame", kind: "image", required: true }],
-            custom_fields: typeof model.audio === "boolean" ? [{ id: "generate_audio", label: "Generate audio", type: "checkbox", default: Boolean(model.audio) }] : [],
+            media_slots: [{ id: "start_image", label: "Fotograma inicial", kind: "image", required: true }],
+            custom_fields: typeof model.audio === "boolean" ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: Boolean(model.audio) }] : [],
             sort_key: 6500 - index,
         });
     }).filter((model): model is ModelCapabilities => Boolean(model));

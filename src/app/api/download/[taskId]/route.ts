@@ -6,7 +6,7 @@ import fs from "fs";
 import mime from "mime-types";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
-import { previewResponse } from "@/lib/image-preview";
+import { previewResponse, previewSize } from "@/lib/image-preview";
 
 export async function GET(
   req: NextRequest,
@@ -48,14 +48,14 @@ export async function GET(
       if (!Number.isInteger(idx) || idx < 0 || idx >= Math.max(paths.length, urls.length)) {
         return NextResponse.json({ error: "Invalid image index" }, { status: 400 });
       }
-      const preview = req.nextUrl.searchParams.get("preview");
-      const wantsPreview = preview === "1" || preview === "thumb";
+      const preview = previewSize(req.nextUrl.searchParams);
+      const download = req.nextUrl.searchParams.get("download") === "1";
       const imagePath = paths[idx];
       if (imagePath && fs.existsSync(imagePath)) {
-        if (wantsPreview) {
+        if (preview) {
           try {
             const stat = await fs.promises.stat(imagePath);
-            return await previewResponse(`${imagePath}:${stat.mtimeMs}:${stat.size}`, () => fs.promises.readFile(imagePath), preview === "thumb");
+            return await previewResponse(`${imagePath}:${stat.mtimeMs}:${stat.size}`, () => fs.promises.readFile(imagePath), preview);
           } catch { return NextResponse.json({ error: "Preview unavailable" }, { status: 500 }); }
         }
         const mimeType = mime.lookup(imagePath) || "image/png";
@@ -64,21 +64,21 @@ export async function GET(
         return new NextResponse(stream, {
           headers: {
             "Content-Type": mimeType,
-            "Content-Disposition": `inline; filename="${filename}"`,
+            "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${filename}"`,
             "Cache-Control": "private, no-store",
         "Content-Security-Policy": "default-src 'none'; sandbox",
           },
         });
       }
-      if (wantsPreview && urls[idx]?.startsWith("data:image/")) {
+      if (preview && urls[idx]?.startsWith("data:image/")) {
         try {
           const match = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,([\s\S]+)$/.exec(urls[idx]);
           if (!match) return NextResponse.json({ error: "Preview unavailable" }, { status: 404 });
           const key = createHash("sha256").update(urls[idx]).digest("hex");
-          return await previewResponse(key, async () => Buffer.from(match[1], "base64"), preview === "thumb");
+          return await previewResponse(key, async () => Buffer.from(match[1], "base64"), preview);
         } catch { return NextResponse.json({ error: "Preview unavailable" }, { status: 500 }); }
       }
-      return dataUrlResponse(urls[idx] ?? "", false)
+      return dataUrlResponse(urls[idx] ?? "", download)
         ?? NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 

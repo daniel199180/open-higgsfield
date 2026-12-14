@@ -35,6 +35,12 @@ test("private attachment gallery pages contain originals and serve separate comp
     const preview = await getAsset(new NextRequest(thumbUrl, { headers }), params);
     assert.equal(preview.headers.get("content-type"), "image/webp");
     assert.equal((await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).width, 192);
+    const gallery = await getAsset(new NextRequest(url + "?preview=gallery", { headers }), params);
+    const metadata = await sharp(Buffer.from(await gallery.arrayBuffer())).metadata();
+    assert.deepEqual([metadata.format, metadata.width, metadata.height], ["webp", 320, 213]);
+    const download = await getAsset(new NextRequest(url + "?preview=gallery&download=1", { headers }), params);
+    assert.match(download.headers.get("content-disposition") ?? "", /^attachment/);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), original);
     const full = await getAsset(new NextRequest(url, { headers }), params);
     assert.deepEqual(Buffer.from(await full.arrayBuffer()), original);
 

@@ -133,3 +133,13 @@
     border-radius: 999px;
   }
 }
+
+/* Prevent focus zoom on small text controls in mobile Safari. Keep pinch zoom available. */
+@media (max-width: 767px), (pointer: coarse) {
+  textarea,
+  select,
+  input:not([type]),
+  input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"]) {
+    font-size: max(16px, 1rem);
+  }
+}

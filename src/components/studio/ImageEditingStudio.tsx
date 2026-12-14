@@ -126,7 +126,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                         <div className="grid gap-2 sm:grid-cols-2">
                             {savedDocuments.filter(doc => !search.trim() || doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(doc =>
                                 <div key={doc.id} className="flex items-center gap-3 rounded-xl border border-white/15 bg-[#191919] p-3">
-                                    <HiddenMedia hidden={doc.hiddenByDefault} className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}`} alt="" className="h-full w-full rounded object-contain" /></HiddenMedia>
+                                    <HiddenMedia hidden={doc.hiddenByDefault} className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}&preview=thumb`} loading="lazy" decoding="async" alt="" className="h-full w-full rounded object-contain" /></HiddenMedia>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{doc.title}</p>
                                         <p className="text-xs text-white/50">{doc.versions} versiones · {new Date(doc.updatedAt).toLocaleString("es")}</p>
@@ -146,7 +146,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                     {isLoading ? <p className="py-12 text-center text-sm text-white/50">Cargando imágenes…</p> : images.length ?
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{images.map(image =>
                             <HiddenMedia key={`${image.taskId}:${image.index}`} hidden={image.hiddenByDefault} className="aspect-square"><button type="button" onClick={() => newFromOriginal(image)} disabled={uploading} className="group w-full overflow-hidden rounded-xl border border-white/10 bg-[#191919] text-left transition hover:border-[#ff4d4d]/70 disabled:opacity-50">
-                                <div className="grid aspect-square place-items-center bg-[#0a0a0a]"><img src={`${image.imageUrl}&preview=1`} alt="Vista previa de imagen" className="h-full max-h-full w-full object-contain" /></div>
+                                <div className="grid aspect-square place-items-center bg-[#0a0a0a]"><img src={`${image.imageUrl}&preview=gallery`} loading="lazy" decoding="async" alt="Vista previa de imagen" className="h-full max-h-full w-full object-contain" /></div>
                                 <p className="truncate p-3 text-xs text-white/65">{image.prompt?.slice(0, 120) || "Imagen sin descripción"}</p>
                             </button></HiddenMedia>
                         )}</div> : <div className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-white/50">No hay imágenes con estos filtros. Puedes subir una nueva.</div>}

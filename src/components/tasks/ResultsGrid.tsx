@@ -468,7 +468,7 @@ function ImageResultCard({
     return (
         <>
             {images.map((url, idx) => url && (
-                <div key={`${task.task_id}-${idx}`} className="relative shrink-0">
+                <div key={`${task.task_id}-${idx}`} className="relative max-w-full shrink-0">
                 <HiddenMedia hidden={task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:")} className="h-[240px] w-[240px] shrink-0">
                 <motion.div
                     layout
@@ -481,20 +481,21 @@ function ImageResultCard({
                 >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                        src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=1`}
+                        src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=gallery`}
                         alt={task.prompt ?? `Imagen ${idx + 1}`}
-                        className="h-full w-auto max-w-none object-cover rounded-[18px]"
+                        className="h-full w-auto max-w-full aspect-[auto_1/1] object-contain rounded-[18px]"
                         loading="lazy"
+                        decoding="async"
                     />
 
                     {/* Hover overlay — Flask style */}
                     <div
-                        className="absolute inset-0 rounded-[18px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3 overflow-hidden"
+                        className="absolute inset-0 rounded-[18px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3 overflow-hidden"
                         style={{ background: "linear-gradient(to bottom, rgba(0,0,0,.6) 0%, transparent 40%, transparent 60%, rgba(0,0,0,.7) 100%)" }}
                     >
                         <div className="flex items-start justify-end gap-1 min-w-0">
                             <div className="flex items-center gap-1.5 shrink-0">
-                                <a href={`/api/download/${task.task_id}?index=${idx}`} download onClick={(e) => e.stopPropagation()} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
+                                <a href={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&download=1`} download aria-label="Descargar imagen original" title="Descargar imagen original" onClick={(e) => e.stopPropagation()} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
                                     <Download className="h-3.5 w-3.5" />
                                 </a>
                             </div>

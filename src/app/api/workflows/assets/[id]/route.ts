@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/api-security";
-import { previewResponse } from "@/lib/image-preview";
+import { previewResponse, previewSize } from "@/lib/image-preview";
 import { assetSource } from "@/workflows/assets";
 import { workflowError } from "@/workflows/http";
 
@@ -9,9 +9,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const denied = await authorizeRequest(req); if (denied) return denied;
     try {
         const { asset, load } = await assetSource((await params).id);
-        if (req.nextUrl.searchParams.get("preview") === "thumb") {
+        const preview = previewSize(req.nextUrl.searchParams);
+        if (preview) {
             if (asset.kind !== "image") return NextResponse.json({ error: "Se requiere una imagen." }, { status: 400 });
-            return await previewResponse(`asset:${asset.id}:${asset.createdAt}`, load, true);
+            return await previewResponse(`asset:${asset.id}:${asset.createdAt}`, load, preview);
         }
         const data = await load();
         const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/webm" ? "webm" : asset.mime === "image/svg+xml" ? "svg" : asset.mime === "audio/mpeg" ? "mp3" : asset.mime === "audio/wav" ? "wav" : "png";

@@ -46,9 +46,9 @@ function buildLibraryItems(
             kind: "image", id: task.task_id, companyId: task.company_id,
             title: task.prompt || "Imagen sin descripción", detail: task.model_id,
             date: Date.parse(task.created_at) || 0, status: task.status,
-            preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&preview=1` : undefined,
+            preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&preview=gallery` : undefined,
             hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
-            href: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}` : undefined,
+            href: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&download=1` : undefined,
         }); }
     }
 
@@ -68,7 +68,7 @@ function buildLibraryItems(
             title: project.name, detail: project.brief,
             searchText: project.slides?.map(slide => `${slide.title} ${slide.body} ${slide.visualPrompt}`).join(" "),
             date: project.createdAt, status: project.status,
-            preview: taskId ? `/api/download/${encodeURIComponent(taskId)}?index=0&preview=1` : undefined,
+            preview: taskId ? `/api/download/${encodeURIComponent(taskId)}?index=0&preview=gallery` : undefined,
             hiddenByDefault: taskId ? imageById.get(taskId)?.provider_id === "openuncensored" || Boolean(imageById.get(taskId)?.model_id.startsWith("openuncensored:")) : false,
             href: `/api/social/carousels/${encodeURIComponent(project.id)}/export?format=zip`,
             carouselId: project.id,
@@ -78,7 +78,7 @@ function buildLibraryItems(
     for (const logo of logos) all.push({
         kind: "logo", id: logo.id, companyId: logo.companyId, title: logo.prompt,
         detail: logo.mode === "trace" ? "Vectorización" : logo.modelId || "Logo vectorial",
-        date: logo.createdAt, preview: `/api/workflows/assets/${logo.previewAssetId}`,
+        date: logo.createdAt, preview: `/api/workflows/assets/${logo.previewAssetId}?preview=gallery`,
         href: `/api/workflows/assets/${logo.vectorAssetId}?download=1`,
     });
     for (const audio of audios) all.push({
@@ -97,7 +97,7 @@ function buildLibraryItems(
         all.push({
             kind: "workflow", id: run.id, companyId: run.companyId, title: run.name,
             detail: "Ejecución de workflow", date: run.createdAt, status: run.status,
-            preview: assetId ? `/api/workflows/assets/${assetId}` : undefined,
+            preview: assetId ? `/api/workflows/assets/${assetId}${asset?.kind === "image" ? "?preview=gallery" : ""}` : undefined,
             hiddenByDefault: assetId ? hiddenAssets.has(assetId) : false,
             href: assetId ? `/api/workflows/assets/${assetId}?download=1` : undefined,
             videoPreview: asset?.kind === "video", workflowId: run.workflowId, runId: run.id,

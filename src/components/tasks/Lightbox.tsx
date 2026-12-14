@@ -70,7 +70,7 @@ export function Lightbox({ images, index, modelId, prompt, mediaType = "image", 
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#121212] px-5 py-3">
               <p className="text-sm font-bold text-white">Detalles de la imagen</p>
               <div className="flex items-center gap-1">
-                <a href={sourceTaskId ? `/api/download/${encodeURIComponent(sourceTaskId)}?index=${originalIndex}` : images[index]} download aria-label="Descargar imagen" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><Download className="h-4 w-4" /></a>
+                <a href={sourceTaskId ? `/api/download/${encodeURIComponent(sourceTaskId)}?index=${originalIndex}&download=1` : images[index]} download aria-label="Descargar imagen" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><Download className="h-4 w-4" /></a>
                 <button type="button" aria-label="Cerrar vista" onClick={onClose} className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
               </div>
             </div>

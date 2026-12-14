@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { imagePreview } from "../src/lib/image-preview";
+import { imagePreview, previewSize } from "../src/lib/image-preview";
 
 test("image previews are small, reused and do not alter the original", async () => {
     const original = await sharp({ create: { width: 1600, height: 800, channels: 3, background: "#ca2424" } }).png().toBuffer();
@@ -36,4 +36,14 @@ test("a failed thumbnail can be retried", async () => {
     await assert.rejects(imagePreview("retry", async () => Buffer.from("invalid"), "thumb"));
     const valid = await imagePreview("retry", async () => sharp({ create: { width: 64, height: 64, channels: 3, background: "#abcdef" } }).png().toBuffer(), "thumb");
     assert.equal((await sharp(valid).metadata()).format, "webp");
+});
+
+test("explicit downloads always bypass all image preview presets", () => {
+    for (const preview of ["thumb", "gallery", "1"]) {
+        const params = new URLSearchParams({ preview, index: "2" });
+        assert.equal(previewSize(params), preview === "1" ? "preview" : preview);
+        params.set("download", "1");
+        assert.equal(previewSize(params), undefined);
+    }
+    assert.equal(previewSize(new URLSearchParams("index=0")), undefined);
 });

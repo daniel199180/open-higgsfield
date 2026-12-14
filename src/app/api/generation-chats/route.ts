@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const id = params.get("id");
     if (id) {
         const chat = await workflowStore().read<GenerationChat>(prefix + id);
-        if (!chat) return json({ error: "Chat no encontrado." }, 404);
+        if (!chat || chat.deleted) return json({ error: "Chat no encontrado." }, 404);
         const tasks = [...getStore().values()].filter(task => task.reuse_state?.chat_id === id || task.task_id === chat.seedTaskId);
         const { groups, summaries } = chatHistory([chat], tasks);
         return json({ chat: summaries[0], turns: groups.get(id) });
@@ -32,12 +32,14 @@ export async function GET(req: NextRequest) {
 }
 
 const command = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("delete"), id: z.uuid() }).strict(),
+    z.object({ action: z.literal("clear"), confirm: z.literal(true) }).strict(),
     z.object({ action: z.literal("create"), id: z.uuid(), seedTaskId: z.string().min(1).max(250).optional() }),
     z.object({ action: z.literal("rename"), id: z.uuid(), title: z.string().trim().min(1).max(80) }),
 ]);
 export async function POST(req: NextRequest) {
     const denied = await authorizeRequest(req) || await limitRequest("generation-chats", 90); if (denied) return denied;
-    let input;
+    let input: z.infer<typeof command>;
     try { input = command.parse(JSON.parse(Buffer.from(await readLimitedBody(req, 4096)).toString())); }
     catch { return json({ error: "Revisa los datos del chat." }, 400); }
     if (input.action === "create" && input.seedTaskId) {
@@ -45,10 +47,25 @@ export async function POST(req: NextRequest) {
         const seed = getTask(input.seedTaskId);
         if (!seed || seed.reuse_state?.chat_id || !taskTurn(seed)) return json({ error: "Generación anterior no disponible." }, 404);
     }
+    if (input.action === "delete" || input.action === "clear") {
+        const target = input.action === "delete" ? prefix + input.id : null;
+        const deleted = await workflowStore().transaction(docs => {
+            let count = 0;
+            for (const [key, value] of docs) {
+                if (!key.startsWith(prefix) || (target && key !== target)) continue;
+                const chat = value as GenerationChat;
+                if (chat.deleted) continue;
+                docs.set(key, { id: chat.id, createdAt: chat.createdAt, title: "", deleted: true });
+                count++;
+            }
+            return count;
+        });
+        return json({ deleted });
+    }
     const chat = await workflowStore().transaction(docs => {
         const key = prefix + input.id;
         const existing = docs.get(key) as GenerationChat | undefined;
-        if (input.action === "rename" && !existing) return null;
+        if (existing?.deleted || (input.action === "rename" && !existing)) return null;
         const next = existing ?? { id: input.id, title: "", createdAt: new Date().toISOString(), seedTaskId: input.action === "create" ? input.seedTaskId : undefined };
         if (input.action === "rename") next.title = input.title;
         docs.set(key, next);

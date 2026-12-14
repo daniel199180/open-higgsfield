@@ -31,7 +31,7 @@ export async function generationChatInput(form: FormData, mode: MediaType, slots
     if (!form.has("chat_id")) return {};
     const id = form.get("chat_id");
     const chat = typeof id === "string" && z.uuid().safeParse(id).success ? await workflowStore().read<GenerationChat>("generation-chat:" + id) : undefined;
-    if (!chat) return NextResponse.json({ error: "Chat no disponible." }, { status: 404 });
+    if (!chat || chat.deleted) return NextResponse.json({ error: "Chat no disponible." }, { status: 404 });
     const reference = form.get("chat_reference");
     if (reference === null) return { chat_id: chat.id };
     const match = typeof reference === "string" && /^([^#]{1,250})#(\d{1,6})$/.exec(reference);

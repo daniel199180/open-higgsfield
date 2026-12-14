@@ -6,6 +6,7 @@ export interface GenerationChat {
     title: string;
     createdAt: string;
     seedTaskId?: string;
+    deleted?: true;
 }
 export interface ChatTurn {
     id: string;
@@ -38,18 +39,23 @@ export function taskTurn(task: AnyTask): ChatTurn | undefined {
 }
 
 export function chatHistory(chats: GenerationChat[], tasks: Iterable<AnyTask>, query = "") {
-    const groups = new Map(chats.map(chat => [chat.id, [] as ChatTurn[]]));
+    // Deleted threads keep only a marker so their media never resurfaces as legacy chat history.
+    const deleted = new Set(chats.filter(chat => chat.deleted).map(chat => chat.id));
+    const groups = new Map(chats.filter(chat => !chat.deleted).map(chat => [chat.id, [] as ChatTurn[]]));
     const legacy = new Map<string, ChatTurn>();
     for (const task of tasks) {
+        const chatId = String(task.reuse_state?.chat_id ?? "");
+        if (deleted.has(chatId)) continue;
         const turn = taskTurn(task);
         if (!turn) continue;
-        const group = groups.get(String(task.reuse_state?.chat_id ?? ""));
+        const group = groups.get(chatId);
         if (group) group.push(turn);
         else legacy.set(turn.id, turn);
     }
     const term = query.trim().toLocaleLowerCase();
     const summaries: ChatSummary[] = [];
     for (const chat of chats) {
+        if (chat.deleted) continue;
         const turns = groups.get(chat.id)!;
         const seed = legacy.get(chat.seedTaskId ?? "");
         if (seed) turns.push(seed);

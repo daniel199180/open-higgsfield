@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
@@ -951,10 +951,13 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         <aside
             aria-label="Panel de generación"
             className={composerCollapsed
-                ? "absolute left-[4.5rem] top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start"
-                : "absolute inset-y-0 left-0 z-20 flex w-[calc(100%-4rem)] flex-col border-r border-white/10 bg-[#101010] text-white md:relative md:w-[40vw] md:shrink-0"}
+                ? "absolute right-4 top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start md:right-auto md:left-[4.5rem]"
+                : "absolute inset-y-0 right-0 z-20 flex w-[calc(100%-4rem)] flex-col border-l border-white/10 bg-[#101010] text-white md:relative md:right-auto md:w-[40vw] md:shrink-0 md:border-r md:border-l-0"}
         >
-            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 pr-4 pl-[4.5rem]"}>
+            {!composerCollapsed && <button type="button" aria-label="Cerrar panel de generación"
+                onClick={() => setComposerCollapsed(true)}
+                className="absolute inset-y-0 right-full w-16 bg-black/60 backdrop-blur-sm md:hidden" />}
+            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 md:pl-[4.5rem]"}>
                 {!composerCollapsed && <h2 className="text-sm font-semibold">Panel de generación</h2>}
                 <button
                     type="button"
@@ -964,19 +967,23 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     onClick={() => setComposerCollapsed(current => !current)}
                     className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-[#ff4d4d]"
                 >
-                    {composerCollapsed ? <><PanelLeftOpen size={17} />Mostrar chat</> : <PanelLeftClose size={17} />}
+                    {composerCollapsed ? <><PanelLeftOpen className="max-md:rotate-180" size={17} />Mostrar chat</> : <PanelLeftClose className="max-md:rotate-180" size={17} />}
                 </button>
             </div>
-            {!composerCollapsed && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-xs">
-                <button type="button" disabled={isGenerating || creatingChat} aria-expanded={chatView === "chats" || chatView === "legacy"}
-                    onClick={() => setChatView(chatView === "chats" || chatView === "legacy" ? "compose" : "chats")}
-                    className="inline-flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><History size={16} />Historial de chats</button>
-                <button type="button" disabled={isGenerating || creatingChat} onClick={() => void createChat().catch(e => { setApiError("ERR_GENERIC"); setApiErrorDetail(e.message); })}
-                    className="ml-auto rounded-lg border border-white/15 px-3 py-2">Nuevo chat</button>
-                {activeChat && chatView === "compose" && mode !== "carousel" && <button type="button" disabled={isGenerating || creatingChat} onClick={() => setChatView("conversation")} className="w-full truncate text-left text-white/65 hover:text-white">Ver conversación · {activeChat.title}</button>}
-            </div>}
+            {!composerCollapsed && activeChat && !historyOpen && mode !== "carousel" &&
+                <button type="button" disabled={isGenerating || creatingChat} onClick={() => setChatView("conversation")}
+                    className="shrink-0 truncate border-b border-white/10 px-4 py-3 text-left text-xs text-white/65 hover:text-white">
+                    Ver conversación · {activeChat.title}
+                </button>}
             {!composerCollapsed && historyOpen && <GenerationChats key={chatView + (activeChat?.id ?? "")} view={chatView} id={activeChat?.id ?? ""} setView={setChatView}
                 onOpen={c => { activateChat(c, "conversation"); if (mode === "carousel") onModeChange("image"); }} onTitle={title => setActiveChat(c => c ? { ...c, title } : c)}
+                onDeleted={id => {
+                    if (!id || id === activeChat?.id) {
+                        setActiveChat(null);
+                        setChatReference(null);
+                    }
+                    setChatView("chats");
+                }}
                 onSeed={createChat} onReuse={t => writeInChat(t.prompt, t.mediaType, null)} onReference={(r,m) => writeInChat("", m, r)} />}
             <AnimatePresence>
                 {apiError && (
@@ -1253,7 +1260,6 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                         modelId={videoModelId}
                                         variantId={videoVariantId}
                                         onModelChange={handleVideoModelChange}
-                                        attachments={attachments}
                                     />
                                     {durations.length > 0 && <ControlChoices label="Duración" options={durations.map(d => [d, d + " s"])}
                                         selected={[videoSettings.duration]} onSelect={duration => setVideoSettings(s => ({ ...s, duration }))} />}
@@ -1310,29 +1316,30 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         {mode !== "video" && <GenerationPrice key={imageModelId} model={imageModel} resolution={sizeResolution || String(imageFieldValues.resolution || "")} aspectRatio={providerImageAspect(imageModel, sizeAspect || String(imageFieldValues.aspect_ratio || ""))} quality={String(generationFields.quality || "")} count={mode === "carousel" ? carouselSlideCount : selectedExtraFormatCount ? 1 + selectedExtraFormatCount : Number(imageFieldValues.n ?? 1)} />}
                     </div>{/* end content wrapper */}
 
-                    <button
-                        type="submit"
-                        disabled={isGenerating || creatingChat || !!referenceError || !hasSelectedActiveApi}
-                        title={hasSelectedActiveApi ? undefined : "Conecta una API para elegir un modelo"}
-                        className="w-full min-h-14 shrink-0 self-center border-none rounded-[22px] font-bold cursor-pointer active:scale-95 transition-transform disabled:cursor-wait disabled:opacity-75 disabled:active:scale-100 mt-5"
-                        style={{
-                            background: "linear-gradient(180deg, #d32f2f, #b71c1c)",
-                            color: "#ffffff",
-                            fontFamily: "'Space Grotesk', system-ui, sans-serif",
-                            fontSize: 18,
-                            letterSpacing: "-0.04em",
-                            boxShadow: "0 20px 42px rgba(229,56,56,.18)",
-                        }}
-                    >
-                        <span className="flex items-center justify-center gap-2">
-                            {isGenerating && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-                            {isGenerating ? tCommon("generating") : mode === "carousel" ? `Generar ${carouselSlideCount} imágenes` : selectedExtraFormatCount > 0 && mode === "image" ? `Generar ${1 + selectedExtraFormatCount} formatos` : tCommon("generate")}
-                        </span>
-                        <small className="block mt-1 text-[10px] font-extrabold tracking-[.08em] uppercase" style={{ fontFamily: "'Manrope', sans-serif" }}>
-                            {mode === "video" ? tCommon("video") : mode === "carousel" ? "CARRUSEL" : tCommon("image")}
-                        </small>
-                    </button>
             </form>
+            {!composerCollapsed && <div className="flex shrink-0 items-center gap-2 border-t border-white/10 bg-[#101010] p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
+                {/* Keep navigation and submit as separate DOM nodes during a click. */}
+                {historyOpen ? <button key="back" type="button" onClick={() => setChatView("compose")}
+                    className="min-h-12 flex-1 rounded-2xl bg-white/10 px-2 text-sm font-semibold hover:bg-white/15">
+                    Volver al panel
+                </button> : <button key="generate" type="submit" form="generation-composer"
+                    disabled={isGenerating || creatingChat || !!referenceError || !hasSelectedActiveApi}
+                    title={hasSelectedActiveApi ? undefined : "Conecta una API para elegir un modelo"}
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#d32f2f] to-[#b71c1c] px-2 py-2 font-bold text-white transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-75 disabled:active:scale-100">
+                    {isGenerating && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+                    {isGenerating ? tCommon("generating") : mode === "carousel" ? `Generar ${carouselSlideCount} imágenes` : tCommon("generate")}
+                </button>}
+                <button type="button" title="Nuevo chat" aria-label="Nuevo chat" disabled={isGenerating || creatingChat}
+                    onClick={() => void createChat().catch(e => { setApiError("ERR_GENERIC"); setApiErrorDetail(e.message); })}
+                    className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50">
+                    {creatingChat ? <Loader2 size={18} className="animate-spin" /> : <Plus size={22} />}
+                </button>
+                <button type="button" title="Historial de chats" aria-label="Historial de chats" aria-pressed={historyOpen}
+                    disabled={isGenerating || creatingChat} onClick={() => setChatView(historyOpen ? "compose" : "chats")}
+                    className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 aria-pressed:border-[#ff6868]/50 aria-pressed:text-[#ff6868]">
+                    <History size={20} />
+                </button>
+            </div>}
         </aside>
     );
 }

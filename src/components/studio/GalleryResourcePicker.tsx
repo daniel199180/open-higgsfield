@@ -1,59 +1,96 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- authenticated gallery previews use native media elements */
+/* eslint-disable @next/next/no-img-element -- private previews use authenticated media URLs */
 
-import { useCallback, useEffect, useState } from "react";
-import { Check, Images, Loader2, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
+import { Check, ChevronLeft, ChevronRight, ImageOff, Images, Loader2, Music2, RefreshCw, Search } from "lucide-react";
 import { HiddenMedia } from "@/components/ui/HiddenMedia";
+import type { GalleryResource, GalleryResourceKind } from "@/app/api/gallery/resources/route";
 
-export type GalleryResourceKind = "image" | "video" | "audio";
-export interface GalleryResource {
-    id: string; kind: GalleryResourceKind; url: string; title: string; createdAt: number;
-    source: "generation" | "asset"; taskId?: string; hiddenByDefault?: boolean;
+const pageSize = 12;
+
+async function loadResources(url: string): Promise<{ resources: GalleryResource[]; total: number }> {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error("No se pudo cargar la galería.");
+    return response.json();
 }
+
+export function thumbnailUrl(url: string) {
+    return `${url}${url.includes("?") ? "&" : "?"}preview=thumb`;
+}
+
+function GalleryTile({ resource }: { resource: GalleryResource }) {
+    const [failed, setFailed] = useState(false);
+    if (failed) return <span className="flex h-full flex-col items-center justify-center gap-1 text-[11px] text-white/55"><ImageOff size={18} />Sin vista previa</span>;
+    if (resource.kind === "image") return <img src={thumbnailUrl(resource.url)} alt="" loading="lazy" decoding="async"
+        onError={() => setFailed(true)} className="h-full w-full object-cover transition group-hover:scale-105" />;
+    if (resource.kind === "video") return <video src={resource.url} muted preload="metadata" onError={() => setFailed(true)} className="h-full w-full object-cover" />;
+    return <span className="flex h-full flex-col items-center justify-center gap-2 p-2 text-white/75"><Music2 size={22} /><span className="w-full truncate text-xs">{resource.title}</span></span>;
+}
+
 interface GalleryResourcePickerProps {
     kind: GalleryResourceKind;
     onPick: (resource: GalleryResource) => void;
-    label?: string;
-    compact?: boolean;
+    disabled: boolean;
+    selected: string[];
 }
 
-export function GalleryResourcePicker({ kind, onPick, label = "Galería", compact = false }: GalleryResourcePickerProps) {
-    const [open, setOpen] = useState(false);
-    const [resources, setResources] = useState<GalleryResource[]>([]);
+export function GalleryResourcePicker({ kind, onPick, disabled, selected }: GalleryResourcePickerProps) {
+    const [input, setInput] = useState("");
     const [query, setQuery] = useState("");
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
-    const kindName = kind === "image" ? "imagen" : kind === "video" ? "video" : "audio";
-
-    const load = useCallback(async function load() {
-        setLoading(true); setError("");
-        try {
-            const response = await fetch(`/api/gallery/resources?kind=${kind}`, { cache: "no-store" });
-            const data = await response.json() as { resources?: GalleryResource[]; error?: string };
-            if (!response.ok) throw new Error(data.error || "No se pudo cargar la galería.");
-            setResources(data.resources ?? []);
-        } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo cargar la galería."); }
-        finally { setLoading(false); }
-    }, [kind]);
+    const [offset, setOffset] = useState(0);
+    const params = new URLSearchParams({ kind, q: query, limit: String(pageSize), offset: String(offset) });
+    const { data, isLoading, error, mutate } = useSWR(`/api/gallery/resources?${params}`, loadResources, {
+        revalidateOnFocus: false, shouldRetryOnError: false,
+    });
 
     useEffect(() => {
-        if (!open) return;
-        const refresh = () => void load();
+        if (input.trim() === query) return;
+        const timer = window.setTimeout(() => { setOffset(0); setQuery(input.trim()); }, 250);
+        return () => window.clearTimeout(timer);
+    }, [input, query]);
+
+    useEffect(() => {
+        const refresh = () => void mutate();
         window.addEventListener("open-higgsfield:gallery-updated", refresh);
         return () => window.removeEventListener("open-higgsfield:gallery-updated", refresh);
-    }, [open, load]);
+    }, [mutate]);
 
-    const filtered = resources.filter(resource => !query.trim() || resource.title.toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
-    return <div className="relative">
-        <button type="button" onClick={() => { if (!open) void load(); setOpen(!open); }} className={`${compact ? "h-7 px-2 text-[10px]" : "px-3 py-2 text-xs"} inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.04] font-semibold text-white/75 transition hover:border-[#ff4d4d]/60 hover:text-white`}><Images size={compact ? 12 : 14} /> {label}</button>
-        {open && <div className={`${compact ? "mt-2 w-[min(290px,calc(100vw-64px))]" : "absolute left-0 top-11 z-30 w-[min(420px,calc(100vw-32px))]"} rounded-xl border border-white/15 bg-[#151515] p-3 shadow-2xl`}>
-            <div className="mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-2"><Search size={13} className="text-white/40" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={`Buscar ${kindName}…`} className="w-full bg-transparent py-2 text-xs text-white outline-none placeholder:text-white/35" /><button type="button" onClick={() => void load()} aria-label="Actualizar galería" className="text-[10px] text-white/40 hover:text-white">↻</button></div>
-            {loading ? <div className="grid place-items-center py-7 text-white/50"><Loader2 size={18} className="animate-spin" /></div> : error ? <p className="p-3 text-xs text-red-200">{error}</p> : filtered.length === 0 ? <p className="p-3 text-center text-xs text-white/45">No hay {kindName}s generados.</p> : <div className="grid max-h-64 grid-cols-3 gap-1.5 overflow-y-auto">{filtered.slice(0, 80).map(resource => <HiddenMedia key={resource.id} hidden={resource.hiddenByDefault} className="aspect-square"><button type="button" title={resource.title} onClick={() => { onPick(resource); setOpen(false); }} className="group relative aspect-square w-full overflow-hidden rounded-md border border-white/10 bg-black hover:border-[#ff4d4d] focus-visible:outline-2 focus-visible:outline-[#ff4d4d]">
-                {resource.kind === "image" && <img src={resource.source === "generation" ? `${resource.url}&preview=1` : resource.url} alt={resource.title} className="h-full w-full object-cover transition group-hover:scale-105" loading="lazy" />}
-                {resource.kind === "video" && <video src={resource.url} muted preload="metadata" className="h-full w-full object-cover" />}
-                {resource.kind === "audio" && <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-2 text-white/65"><span className="text-2xl">♫</span><span className="w-full truncate text-center text-[9px]">{resource.title}</span></div>}
-                <span className="absolute inset-x-0 bottom-0 truncate bg-black/75 px-1 py-1 text-[8px] text-white/80">{resource.title}</span><span className="absolute right-1 top-1 hidden rounded-full bg-[#c62828] p-1 text-white group-hover:block"><Check size={10} /></span>
-            </button></HiddenMedia>)}</div>}
-        </div>}
-    </div>;
+    const total = data?.total ?? 0;
+    const navButton = "grid size-8 place-items-center rounded-lg border border-white/10 hover:bg-white/10 disabled:opacity-30";
+    return (
+        <section aria-label="Galería" className="min-w-0 flex-1 p-4 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+                <h3 className="flex items-center gap-2 font-semibold"><Images size={17} className="text-white/65" />Galería</h3>
+                <label className="flex min-w-0 max-w-52 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 focus-within:border-white/40">
+                    <Search size={15} className="shrink-0 text-white/45" />
+                    <input type="search" value={input} onChange={event => setInput(event.target.value)} aria-label="Buscar en galería"
+                        placeholder="Buscar…" className="min-w-0 bg-transparent py-2 text-xs outline-none placeholder:text-white/45" />
+                </label>
+            </div>
+            {isLoading ? <div role="status" className="grid min-h-44 place-items-center text-white/50"><Loader2 size={22} className="animate-spin" /><span className="sr-only">Cargando galería</span></div>
+                : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-red-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
+                : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>
+                : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {data.resources.map(resource => {
+                        const picked = selected.includes(resource.url);
+                        return <HiddenMedia key={resource.id} hidden={resource.hiddenByDefault} className="aspect-square min-w-0">
+                            <button type="button" title={resource.title} aria-label={resource.title} disabled={disabled || picked}
+                                onClick={() => onPick(resource)}
+                                className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-[#ff5959]" : ""}`}>
+                                <GalleryTile resource={resource} />
+                                {picked && <span className="absolute bottom-2 left-2 rounded-full bg-[#c62828] p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
+                            </button>
+                        </HiddenMedia>;
+                    })}
+                </div>}
+            {total > 0 && <div className="mt-3 flex items-center justify-between text-xs text-white/60">
+                <span aria-live="polite">{offset + 1}–{Math.min(offset + pageSize, total)} de {total}</span>
+                {total > pageSize && <div className="flex gap-2">
+                    <button type="button" className={navButton} aria-label="Página anterior" disabled={!offset || disabled} onClick={() => setOffset(offset - pageSize)}><ChevronLeft size={15} /></button>
+                    <button type="button" className={navButton} aria-label="Página siguiente" disabled={offset + pageSize >= total || disabled} onClick={() => setOffset(offset + pageSize)}><ChevronRight size={15} /></button>
+                </div>}
+            </div>}
+        </section>
+    );
 }

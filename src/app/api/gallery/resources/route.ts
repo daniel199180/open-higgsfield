@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isLayerTask } from "@/lib/image-layer-task";
 import { authorizeRequest } from "@/lib/api-security";
 import { getImageTasks, getVideoTasks, initStore } from "@/lib/task-store";
 import type { AudioResult } from "@/audio/types";
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
 
         if (!kind || kind === "image") {
             for (const task of getImageTasks()) {
-                if (task.status !== "COMPLETED" || task.reuse_state?.editor_internal) continue;
+                if (task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
                 for (const [index, url] of (task.result_urls ?? []).entries()) { if (!url) continue; resources.push({
                     id: `task:${task.task_id}:${index}`, kind: "image",
                     url: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`,
@@ -57,7 +58,8 @@ export async function GET(req: NextRequest) {
         }
 
         const [assets, audios] = await Promise.all([
-            workflowStore().list<Asset>("asset:"), workflowStore().list<AudioResult>("audio:"),
+            workflowStore().list<Asset>("asset:"),
+            !kind || kind === "audio" ? workflowStore().list<AudioResult>("audio:") : [] as AudioResult[],
         ]);
         const audioTitles = new Map(audios.map(audio => [audio.assetId, audio.voiceName || "Audio generado"]));
         const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"));
@@ -72,7 +74,12 @@ export async function GET(req: NextRequest) {
             });
         }
         resources.sort((left, right) => right.createdAt - left.createdAt);
-        return NextResponse.json({ resources }, { headers: { "Cache-Control": "private, no-store" } });
+        const query = req.nextUrl.searchParams.get("q")?.trim().toLocaleLowerCase("es");
+        const matches = query ? resources.filter(item => item.title.toLocaleLowerCase("es").includes(query)) : resources;
+        const offset = Math.max(0, Number(req.nextUrl.searchParams.get("offset")) || 0);
+        const limit = Math.min(80, Math.max(1, Number(req.nextUrl.searchParams.get("limit")) || 12));
+        const page = req.nextUrl.searchParams.has("limit") ? matches.slice(offset, offset + limit) : matches;
+        return NextResponse.json({ resources: page, total: matches.length }, { headers: { "Cache-Control": "private, no-store" } });
     } catch {
         return NextResponse.json({ error: "No se pudo cargar la galería de recursos." }, { status: 500 });
     }

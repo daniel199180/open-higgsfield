@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest } from "@/lib/api-security";
-import { readAsset } from "@/workflows/assets";
+import { previewResponse } from "@/lib/image-preview";
+import { assetSource } from "@/workflows/assets";
 import { workflowError } from "@/workflows/http";
 
 export const runtime = "nodejs";
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const denied = await authorizeRequest(req); if (denied) return denied;
     try {
-        const { asset, data } = await readAsset((await params).id);
+        const { asset, load } = await assetSource((await params).id);
+        if (req.nextUrl.searchParams.get("preview") === "thumb") {
+            if (asset.kind !== "image") return NextResponse.json({ error: "Se requiere una imagen." }, { status: 400 });
+            return await previewResponse(`asset:${asset.id}:${asset.createdAt}`, load, true);
+        }
+        const data = await load();
         const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/webm" ? "webm" : asset.mime === "image/svg+xml" ? "svg" : asset.mime === "audio/mpeg" ? "mp3" : asset.mime === "audio/wav" ? "wav" : "png";
         const headers: Record<string, string> = {
             "Content-Type": asset.mime, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",

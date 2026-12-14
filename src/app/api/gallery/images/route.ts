@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isLayerTask } from "@/lib/image-layer-task";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
 import { getImageTasks, initStore } from "@/lib/task-store";
 import { workflowStore } from "@/workflows/store";
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
         await initStore();
         const images: GalleryImage[] = [];
         for (const task of getImageTasks()) {
-            if (task.status !== "COMPLETED" || task.reuse_state?.editor_internal) continue;
+            if (task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
             const urls = task.result_urls ?? [];
             urls.forEach((url, index) => { if (!url) return; images.push({
                 id: `task:${task.task_id}:${index}`,

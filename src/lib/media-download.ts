@@ -48,7 +48,7 @@ export async function readGeneratedMediaResponse(response: Response): Promise<{ 
 
 // Pin the validated DNS result to the socket, preserve the TLS hostname and never
 // forward credentials. Redirect targets are checked independently.
-export async function downloadPublicMedia(value: string, redirects = 0): Promise<{ data: Buffer; mimeType: string }> {
+export async function downloadPublicMedia(value: string, redirects = 0, limit = 256 * 1024 * 1024): Promise<{ data: Buffer; mimeType: string }> {
     if (redirects > 3) throw new Error("ERR_MEDIA_REDIRECT_LIMIT");
     const url = await assertSafeRemoteUrl(value);
     if (url.protocol !== "https:") throw new Error("ERR_INVALID_MEDIA_URL");
@@ -64,13 +64,14 @@ export async function downloadPublicMedia(value: string, redirects = 0): Promise
             const status = response.statusCode ?? 500;
             if (status >= 300 && status < 400 && response.headers.location) {
                 response.resume();
-                downloadPublicMedia(new URL(response.headers.location, url).href, redirects + 1).then(resolve, reject);
+                const target = URL.parse(response.headers.location, url);
+                if (!target) { reject(new Error("ERR_INVALID_MEDIA_URL")); return; }
+                downloadPublicMedia(target.href, redirects + 1, limit).then(resolve, reject);
                 return;
             }
             if (status !== 200) {
                 response.destroy(); reject(new Error(`ERR_MEDIA_HTTP_${status}`)); return;
             }
-            const limit = 256 * 1024 * 1024;
             if (Number(response.headers["content-length"] || 0) > limit) { response.destroy(); reject(new Error("ERR_MEDIA_TOO_LARGE")); return; }
             const chunks: Buffer[] = []; let length = 0;
             response.on("data", (chunk: Buffer) => {

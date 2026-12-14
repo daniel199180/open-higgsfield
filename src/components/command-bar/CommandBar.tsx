@@ -33,7 +33,7 @@ import { ModelFields } from "./ModelFields";
 import { AspectRatioPill } from "@/components/command-bar/AspectRatioPill";
 import { TogglePill } from "@/components/command-bar/TogglePill";
 import { VideoControlsPill } from "@/components/command-bar/VideoControlsPill";
-import { AttachmentButton } from "@/components/command-bar/AttachmentButton";
+import { AttachmentButton, FilePreview } from "@/components/command-bar/AttachmentButton";
 import { ImageAttachmentButton } from "@/components/command-bar/ImageAttachmentButton";
 import { GenerationPrice } from "@/components/studio/GenerationPrice";
 import { DesignSystemPill } from "@/components/command-bar/DesignSystemPill";
@@ -352,7 +352,6 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             roleId,
             type: "file",
             file,
-            previewUrl: kind === "image" ? URL.createObjectURL(file) : undefined,
             kind,
         };
     }
@@ -1029,7 +1028,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                             {/* Plus / attach button */}
                             {mode === "video" && videoHasAttachments(videoModel) ? (
                                 <AttachmentButton
-                                    model={videoModel}
+                                    slots={videoRoleDescriptors}
                                     attachments={attachments}
                                     onAttachmentsChange={setAttachments}
                                 />
@@ -1055,8 +1054,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                     {Object.entries(slotFiles).flatMap(([slotId, files]) =>
                                         files.map((file, idx) => (
                                             <div key={`${slotId}-${idx}`} className="relative w-[50px] h-[50px] shrink-0">
-                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img src={URL.createObjectURL(file)} alt="" className="block object-cover rounded-[9px] w-[50px] h-[50px] border border-white/[.12]" />
+                                                <FilePreview file={file} className="block object-cover rounded-[9px] w-[50px] h-[50px] border border-white/[.12]" />
                                                 <button
                                                     type="button"
                                                     onClick={() => setSlotFiles((prev) => ({
@@ -1079,7 +1077,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                 <div className="flex max-w-full items-center gap-[5px] flex-wrap">
                                     {attachments.map((att) => (
                                         <div key={att.id} className="relative w-[50px] h-[50px] shrink-0">
-                                            {att.previewUrl ? (
+                                            {att.kind === "image" && att.file ? (
+                                                <FilePreview file={att.file} className="block object-cover rounded-[9px] w-[50px] h-[50px] border border-white/[.12]" />
+                                            ) : att.previewUrl ? (
                                                 // eslint-disable-next-line @next/next/no-img-element
                                                 <img src={att.previewUrl} alt="" className="block object-cover rounded-[9px] w-[50px] h-[50px] border border-white/[.12]" />
                                             ) : (

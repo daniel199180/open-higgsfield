@@ -64,11 +64,16 @@ export async function saveAudioAsset(data: Buffer): Promise<Asset> {
     return asset;
 }
 
-export async function readAsset(id: string) {
+export async function assetSource(id: string) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new WorkflowError("Archivo inválido.", 404);
     const asset = await workflowStore().read<Asset>(`asset:${id}`);
     if (!asset) throw new WorkflowError("Archivo no encontrado.", 404);
-    return { asset, data: await fs.readFile(path.join(WORKFLOW_DIR, "assets", id)) };
+    return { asset, load: () => fs.readFile(path.join(WORKFLOW_DIR, "assets", id)) };
+}
+
+export async function readAsset(id: string) {
+    const { asset, load } = await assetSource(id);
+    return { asset, data: await load() };
 }
 
 export async function persistGeneratedAssets(assets: GeneratedAsset[], kind: "image" | "video"): Promise<string[]> {

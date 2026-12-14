@@ -17,3 +17,23 @@ test("image previews are small, reused and do not alter the original", async () 
     const originalMeta = await sharp(original).metadata();
     assert.equal(originalMeta.width, 1600);
 });
+
+test("gallery thumbnails are cached independently of larger previews, preserve proportions and never upscale", async () => {
+    const load = async () => sharp({ create: { width: 500, height: 1000, channels: 4, background: "#ff000080" } }).png().toBuffer();
+    const big = await imagePreview("portrait", load);
+    const thumb = await imagePreview("portrait", load, "thumb");
+    assert.equal((await sharp(big).metadata()).height, 480);
+    const meta = await sharp(thumb).metadata();
+    assert.equal(meta.format, "webp");
+    assert.equal(meta.hasAlpha, true);
+    assert.deepEqual([meta.width, meta.height], [96, 192]);
+    assert.equal(await imagePreview("portrait", async () => assert.fail("cache miss"), "thumb"), thumb);
+    const small = await imagePreview("tiny", async () => sharp(thumb).resize(24, 48).png().toBuffer(), "thumb");
+    assert.equal((await sharp(small).metadata()).height, 48);
+});
+
+test("a failed thumbnail can be retried", async () => {
+    await assert.rejects(imagePreview("retry", async () => Buffer.from("invalid"), "thumb"));
+    const valid = await imagePreview("retry", async () => sharp({ create: { width: 64, height: 64, channels: 3, background: "#abcdef" } }).png().toBuffer(), "thumb");
+    assert.equal((await sharp(valid).metadata()).format, "webp");
+});

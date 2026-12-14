@@ -6,7 +6,8 @@ import { ResultsGrid } from "@/components/tasks/ResultsGrid";
 import type { StudioMode } from "@/components/studio/StudioModePill";
 import { mergeRuntimeCatalog } from "@/lib/runtime-catalog";
 import { AdminAccess } from "./AdminAccess";
-import { StudioNavigation } from "./StudioNavigation";
+import type { PostSeed } from "./PostsStudio";
+import { StudioNavigation, type Destination, type Workspace } from "./StudioNavigation";
 import { UsagePanel } from "./UsagePanel";
 
 const WorkflowStudio = lazy(() => import("@/components/workflows/WorkflowStudio").then(module => ({ default: module.WorkflowStudio })));
@@ -19,6 +20,7 @@ const CharacterStudio = lazy(() => import("@/components/characters/CharacterStud
 const CompanyLibrary = lazy(() => import("@/components/studio/CompanyLibrary").then(module => ({ default: module.CompanyLibrary })));
 const PromptLibraryStudio = lazy(() => import("@/components/prompts/PromptLibraryStudio").then(module => ({ default: module.PromptLibraryStudio })));
 const AdminConnectionsPanel = lazy(() => import("@/components/studio/AdminConnectionsPanel").then(module => ({ default: module.AdminConnectionsPanel })));
+const PostsStudio = lazy(() => import("./PostsStudio").then(module => ({ default: module.PostsStudio })));
 const TextChatStudio = lazy(() => import("./TextChatStudio").then(module => ({ default: module.TextChatStudio })));
 const McpServersPanel = lazy(() => import("./McpServersPanel").then(module => ({ default: module.McpServersPanel })));
 
@@ -26,25 +28,29 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
   const [mode, setMode] = useState<StudioMode>("image");
   const [navExpanded, setNavExpanded] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
-  const [workspace, setWorkspace] = useState<"studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps">("studio");
+  const [workspace, setWorkspace] = useState<Workspace>("studio");
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [adminConfigured, setAdminConfigured] = useState(initialAdminConfigured);
   const beforeLeaveWorkflow = useRef<(() => Promise<boolean>) | null>(null);
+  const [postSeed, setPostSeed] = useState<PostSeed>();
+  const postGuard = useRef<(() => boolean) | null>(null);
   const beforeLeaveEditor = useRef<(() => Promise<boolean>) | null>(null);
   const registerEditorGuard = useCallback((guard: (() => Promise<boolean>) | null) => { beforeLeaveEditor.current = guard; }, []);
   const registerWorkflowGuard = useCallback((guard: (() => Promise<boolean>) | null) => { beforeLeaveWorkflow.current = guard; }, []);
-  const navigateWorkspace = useCallback((next: "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps") => {
+  const navigateWorkspace = useCallback((next: Workspace) => {
     window.scrollTo(0, 0);
     setWorkspace(next);
     const url = new URL(window.location.href);
     if (next === "studio") url.searchParams.delete("workspace");
     else url.searchParams.set("workspace", next);
+    if (next !== "posts") { url.searchParams.delete("post"); setPostSeed(undefined); }
     if (next !== "workflows") { url.searchParams.delete("workflow"); url.searchParams.delete("run"); }
     window.history.replaceState(null, "", url);
   }, []);
-  const selectNavigation = useCallback(async (destination: "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "usage" | "apis" | "mcps") => {
+  const selectNavigation = useCallback(async (destination: Destination) => {
     if (destination === "usage") { setUsageOpen(true); return; }
     if (destination === workspace) return;
+    if (workspace === "posts" && postGuard.current && !postGuard.current()) return;
     if (workspace === "workflows" && beforeLeaveWorkflow.current && !await beforeLeaveWorkflow.current()) return;
     if (workspace === "editor" && beforeLeaveEditor.current && !await beforeLeaveEditor.current()) return;
     navigateWorkspace(destination);
@@ -89,7 +95,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
     const timer = window.setTimeout(() => {
       setNavExpanded(window.localStorage.getItem("open-higgsfield:nav-expanded") === "true");
       const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
-      if (requestedWorkspace === "chat" || requestedWorkspace === "workflows" || requestedWorkspace === "social" || requestedWorkspace === "editor" || requestedWorkspace === "characters" || requestedWorkspace === "companies" || requestedWorkspace === "prompts" || requestedWorkspace === "apis" || requestedWorkspace === "mcps") setWorkspace(requestedWorkspace);
+      if (requestedWorkspace === "posts" || requestedWorkspace === "chat" || requestedWorkspace === "workflows" || requestedWorkspace === "social" || requestedWorkspace === "editor" || requestedWorkspace === "characters" || requestedWorkspace === "companies" || requestedWorkspace === "prompts" || requestedWorkspace === "apis" || requestedWorkspace === "mcps") setWorkspace(requestedWorkspace);
       const requestedMode = new URLSearchParams(window.location.search).get("mode");
       if (requestedMode === "carousel" || requestedMode === "logo" || requestedMode === "audio") setMode(requestedMode);
     }, 0);
@@ -152,7 +158,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
 
   if (!authenticated) return <main className="grid min-h-screen place-items-center bg-black p-4 text-white"><AdminAccess initialConfigured={adminConfigured} onReady={() => setAuthenticated(true)} /></main>;
 
-  const viewportWorkspace = workspace === "studio" || workspace === "chat" || workspace === "workflows" || workspace === "social" || workspace === "editor" || workspace === "apis" || workspace === "mcps";
+  const viewportWorkspace = workspace === "posts" || workspace === "studio" || workspace === "chat" || workspace === "workflows" || workspace === "social" || workspace === "editor" || workspace === "apis" || workspace === "mcps";
 
   return (
     <div className={`relative bg-black md:pl-[var(--studio-nav)] ${navExpanded ? "[--studio-nav:232px]" : "[--studio-nav:68px]"} ${viewportWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
@@ -161,7 +167,8 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
         window.localStorage.setItem("open-higgsfield:nav-expanded", String(!navExpanded));
       }} onSelect={destination => { void selectNavigation(destination); }} />
       <Suspense fallback={<main className="grid h-dvh place-items-center bg-black text-white"><p>Cargando espacio…</p></main>}>
-        {workspace === "chat" ? <TextChatStudio /> : workspace === "workflows" ? <WorkflowStudio onBack={() => navigateWorkspace("studio")} registerBeforeLeave={registerWorkflowGuard} /> :
+        {workspace === "posts" ? <PostsStudio seed={postSeed} guard={postGuard} /> :
+          workspace === "chat" ? <TextChatStudio onPost={seed => { setPostSeed(seed); navigateWorkspace("posts"); }} /> : workspace === "workflows" ? <WorkflowStudio onBack={() => navigateWorkspace("studio")} registerBeforeLeave={registerWorkflowGuard} /> :
           workspace === "social" ? <SocialStudio onBack={() => navigateWorkspace("studio")} /> :
           workspace === "characters" ? <CharacterStudio onBack={() => navigateWorkspace("studio")} /> :
           workspace === "companies" ? <CompanyLibrary onBack={() => navigateWorkspace("studio")} /> :

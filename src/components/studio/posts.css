@@ -1,0 +1,202 @@
+.posts {
+    height: 100dvh;
+    background: #090b0c;
+    color: #f3f6f7;
+    font-size: 14px;
+}
+.post-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 76px;
+    flex-shrink: 0;
+    padding: 12px 24px;
+    border-bottom: 1px solid #ffffff18;
+    background: #101213;
+    justify-content: space-between;
+}
+.post-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 8px 13px;
+    border-radius: 12px;
+    border: 1px solid #ffffff24;
+    background: #ffffff08;
+    font-size: 13px;
+    line-height: 1.35;
+    font-weight: 600;
+    color: #f8fafc;
+    cursor: pointer;
+}
+.post-btn.main {
+    background: var(--brand);
+    color: #03191e;
+    border-color: transparent;
+}
+.post-btn:enabled:hover {
+    border-color: var(--brand);
+    filter: brightness(1.08);
+}
+.post-btn:disabled,
+.posts fieldset:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.post-input {
+    min-width: 0;
+    max-width: 100%;
+    background: #191c1e;
+    color: #f2f5f7;
+    border: 1px solid #ffffff21;
+    border-radius: 11px;
+    padding: 10px 12px;
+    line-height: 1.45;
+    font-size: 14px;
+    outline: none;
+}
+.post-input:focus {
+    border-color: var(--brand);
+}
+.posts label {
+    display: block;
+    color: #bfc7cb;
+    font-size: 12px;
+    font-weight: 500;
+}
+.posts label .post-input {
+    display: block;
+    margin-top: 6px;
+    resize: vertical;
+}
+.post-layout {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(326px, 32%, 465px) minmax(0, 1fr);
+    flex: 1;
+}
+.post-chat {
+    background: #101213;
+    border-right: 1px solid #ffffff18;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+.post-scroll {
+    padding: 22px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+    min-width: 0;
+    flex: 1;
+}
+.post-label {
+    color: var(--brand);
+    letter-spacing: 0.12em;
+    font-weight: 750;
+    font-size: 10px;
+    text-transform: uppercase;
+}
+.post-note {
+    font-size: 13px;
+    line-height: 1.55;
+    color: #a4afb4;
+    margin-top: 14px;
+}
+.post-user {
+    margin: 18px 0 16px 8%;
+    border-radius: 16px 16px 3px 16px;
+    background: #0c4d60;
+    padding: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.post-choice {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 1px solid #ffffff22;
+    background: #ffffff06;
+    color: white;
+    padding: 13px 14px;
+    border-radius: 14px;
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+}
+.post-choice:hover,
+.post-choice[aria-pressed="true"] {
+    background: #10282e;
+    border-color: var(--brand);
+}
+.post-design {
+    padding: clamp(18px, 2.3vw, 42px);
+    container-type: inline-size;
+}
+.post-piece {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+.post-tabs {
+    display: none;
+}
+@container (max-width:585px) {
+    .post-piece {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 950px) {
+    .post-layout {
+        display: flex;
+    }
+    .post-tabs {
+        display: flex;
+        flex-shrink: 0;
+        border-bottom: 1px solid #ffffff13;
+    }
+    .post-tabs button {
+        flex: 1;
+        padding: 12px 5px;
+        border-bottom: 2px solid transparent;
+        color: #b2babe;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .post-tabs button[aria-pressed="true"] {
+        color: var(--brand);
+        border-color: var(--brand);
+    }
+    .post-layout > [data-active="false"] {
+        display: none;
+    }
+    .post-chat {
+        flex: 1;
+        border: 0;
+    }
+}
+@media (max-width: 767px) {
+    .post-top {
+        padding: 10px 14px 10px 70px;
+        gap: 6px;
+    }
+    .post-top .post-btn {
+        min-height: 42px;
+        padding-inline: 11px;
+    }
+    .post-scroll {
+        padding: 16px;
+    }
+    .posts .post-input,
+    .posts textarea,
+    .posts input,
+    .posts select {
+        font-size: 16px;
+    }
+    .post-chat > div:last-child {
+        padding: 10px 15px max(12px, env(safe-area-inset-bottom));
+    }
+}

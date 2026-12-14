@@ -5,6 +5,7 @@ import { appendChatMessage, getChatSession, touchChatSession, updateChatSessionM
 import { streamTextCompletion } from "@/chat/provider";
 import { publicErrorMessage } from "@/lib/public-error";
 import { parseTextAttachments } from "@/chat/attachments";
+import { chatIdentity, imageCapabilityReply } from "@/chat/identity";
 import { getChatSkill } from "@/chat/skills";
 
 export const runtime = "nodejs";
@@ -43,10 +44,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
         if (session.modelId !== input.modelId) await updateChatSessionModel(sessionId, input.modelId);
         await updateChatSessionSettings(sessionId, { webSearch: input.webSearch, reasoning: input.reasoning, skillId: input.skillId });
         if (session.title === "Nueva conversación") await touchChatSession(sessionId, input.content.replace(/\s+/g, " ").slice(0, 64));
+        const localAnswer = !attachments.length && !input.webSearch && imageCapabilityReply(input.content);
+        if (localAnswer) {
+            const message = await appendChatMessage({ sessionId, role: "assistant", content: localAnswer, modelId: input.modelId });
+            return new Response([event({ type: "user", message: userMessage }), event({ type: "done", message })]
+                .map(frame => new TextDecoder().decode(frame)).join(""), { headers: streamHeaders });
+        }
         const history = [...session.messages, userMessage]
             .slice(-80)
             .map((message) => ({ role: message.role, content: message.content }));
-        const completion = await streamTextCompletion(input.modelId, history, { webSearch: input.webSearch, reasoning: input.reasoning, skillPrompt: getChatSkill(input.skillId).prompt, attachmentsContext: attachmentContext || undefined });
+        const completion = await streamTextCompletion(input.modelId, history, { webSearch: input.webSearch, reasoning: input.reasoning, skillPrompt: [chatIdentity, getChatSkill(input.skillId).prompt].join("\n"), attachmentsContext: attachmentContext || undefined });
         const upstream = completion.response;
         const reader = upstream.body!.getReader();
         const decoder = new TextDecoder();

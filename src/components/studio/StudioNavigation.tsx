@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { PanelLeftClose, PanelLeftOpen, Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
+import { PanelsTopLeft, PanelLeftClose, PanelLeftOpen, Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
 
-type Workspace = "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps";
-type Destination = Workspace | "usage";
+export type Workspace = "posts" | "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps";
+export type Destination = Workspace | "usage";
 
 export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { workspace: Workspace; expanded: boolean; onToggle: () => void; onSelect: (destination: Destination) => void }) {
   const [open, setOpen] = useState(false);
@@ -46,7 +46,8 @@ export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { 
   };
   const items = [
     { id: "studio" as const, label: "Inicio", description: "Imagen, video, carruseles y logos", icon: House },
-    { id: "chat" as const, label: "Chat IA", description: "Modelos de texto, sesiones e historial", icon: Bot },
+    { id: "chat" as const, label: "Chat IA", description: "Ideas, textos y asistente creativo", icon: Bot },
+    { id: "posts" as const, label: "Posteos", description: "Crear, revisar y aprobar publicaciones", icon: PanelsTopLeft },
     { id: "editor" as const, label: "Editar imágenes", description: "Galería, retoques e historial", icon: Images },
     { id: "companies" as const, label: "Empresas", description: "Carpetas y biblioteca de generaciones", icon: Folder },
     { id: "usage" as const, label: "Consumo", description: "Tokens, solicitudes y dólares", icon: CircleDollarSign },

@@ -83,6 +83,10 @@ async function generate(req: NextRequest) {
     const purpose = purposeSchema.safeParse(form.get("reference_purpose") ?? "general");
     if (!purpose.success) return NextResponse.json({ error: "Tipo de publicación inválido." }, { status: 400 });
     brand = brandForGeneration(brand, "post", purpose.data);
+    // Post backgrounds receive the real logo as a separate layer during export.
+    if (form.get("post_background") === "1") {
+      brand = { ...brand, logoAssetIds: [], logoAssetId: undefined, logoVectorAssetId: undefined };
+    }
     prompt = [prompt, brandIdentityPrompt(brand, requestedAspect, upstreamAspect)].filter(Boolean).join("\n\n");
   }
   if (!carouselProjectId) {

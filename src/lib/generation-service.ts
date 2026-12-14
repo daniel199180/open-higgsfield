@@ -3,7 +3,7 @@ import type { ModelCapabilities } from "@/models/capabilities/types";
 import { attachGeneratedAssets } from "@/lib/generated-assets";
 import { publicErrorMessage } from "@/lib/public-error";
 import { startPolling } from "@/lib/poller";
-import { saveTasks, setTask } from "@/lib/task-store";
+import { initStore, saveTasks, setTask } from "@/lib/task-store";
 import { shortId } from "@/lib/payload-utils";
 import { resolveProvider } from "@/providers/registry";
 import type { AnyTask, TaskEvent } from "@/types";
@@ -21,6 +21,7 @@ interface SubmitGenerationInput {
 
 export async function submitGeneration(input: SubmitGenerationInput): Promise<string> {
     const taskId = shortId();
+    const createdAt = new Date().toISOString();
     const { provider, providerId, providerModelId, connectionId } = resolveProvider(input.capabilities);
     const submission = await trackedSubmit(`studio:${taskId}`, "studio", provider, {
         mediaType: input.mediaType,
@@ -51,7 +52,7 @@ export async function submitGeneration(input: SubmitGenerationInput): Promise<st
         prompt: input.params.prompt,
         params: input.params as unknown as Record<string, unknown>,
         model_id: input.modelId,
-        created_at: new Date().toISOString(),
+        created_at: createdAt,
         media_type: input.mediaType,
         reuse_state: input.reuseState,
         events,
@@ -59,8 +60,6 @@ export async function submitGeneration(input: SubmitGenerationInput): Promise<st
         result_paths: [],
         result_urls: [],
     } as AnyTask & { events: TaskEvent[]; _done: boolean };
-
-    setTask(task);
 
     if (submission.status === "COMPLETED") {
         try {
@@ -89,6 +88,9 @@ export async function submitGeneration(input: SubmitGenerationInput): Promise<st
         }
     }
 
+    // Other submissions can snapshot the store while this one downloads its assets.
+    await initStore();
+    setTask(task);
     await saveTasks();
     if (submission.status !== "COMPLETED") startPolling(taskId);
     return taskId;

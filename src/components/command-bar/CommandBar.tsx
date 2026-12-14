@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { useTranslations } from "next-intl";
+import { mutate } from "swr";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -70,6 +71,14 @@ async function waitForImageResult(taskId: string, onProgress: (message: string) 
         await new Promise(resolve => window.setTimeout(resolve, 2000));
     }
     throw new Error("La imagen principal sigue procesándose. Revisa la galería; puedes volver a intentar las variantes cuando termine.");
+}
+
+interface ImageRequest {
+    id: string;
+    prompt: string;
+    model: string;
+    progress: string;
+    error?: string;
 }
 
 interface CommandBarProps {
@@ -152,13 +161,15 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const [apiErrorDetail, setApiErrorDetail] = useState<string | null>(null);
     const [pendingGeneration, setPendingGeneration] = useState<{ model: string; startedAt: number; progress?: string } | null>(null);
     const [elapsedSeconds, setElapsedSeconds] = useState(0);
-    // State alone does not block two submissions in the same render cycle.
+    const [imageRequests, setImageRequests] = useState<ImageRequest[]>([]);
+    const lastImageSubmit = useRef<{ prompt: string; time: number } | null>(null);
+    // Only preparation needs exclusive access to the composer for image requests.
     const submissionInFlight = useRef(false);
     const isGenerating = pendingGeneration !== null;
     const [isDragOverlayVisible, setIsDragOverlayVisible] = useState(false);
     const [activeDropTargetId, setActiveDropTargetId] = useState<string | null>(null);
 
-    const { control, setValue, handleSubmit } = useForm<FormData>({
+    const { control, setValue, getValues, handleSubmit } = useForm<FormData>({
         resolver: zodResolver(schema),
         defaultValues: { prompt: "" },
     });
@@ -749,6 +760,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
     const onSubmit = async (data: FormData) => {
         if (submissionInFlight.current || chatLock.current || referenceError) return;
+        const previous = lastImageSubmit.current;
+        if (mode === "image" && previous && Date.now() - previous.time < 400 &&
+            (!data.prompt.trim() || previous.prompt === data.prompt)) return;
         if (!hasSelectedActiveApi) {
             setApiErrorDetail(`Conecta y activa una API compatible antes de generar ${mode === "video" ? "vídeo" : "imágenes"}.`);
             setApiError("ERR_GENERIC");
@@ -768,6 +782,11 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
         setElapsedSeconds(0);
         setPendingGeneration({ model: mode === "video" ? videoModel.label : imageModel.label, startedAt: Date.now(), progress: "Preparando solicitud…" });
         let submittedImages = 0;
+        let imageRequestId: string | undefined;
+        const updateImageRequest = (changes: Partial<ImageRequest>) => {
+            setImageRequests(requests => requests.map(request =>
+                request.id === imageRequestId ? { ...request, ...changes } : request));
+        };
         try {
             const storedBrand = brands.find((brand) => brand.id === selectedBrandId);
             const selectedBrand = storedBrand && brandForGeneration(storedBrand, mode === "image" ? "post" : mode, referencePurpose);
@@ -901,32 +920,51 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         body.append(`slot_${referenceSlot.id}`, reference, "original-post-reference.png");
                     }
                     await addChat(body, !reference);
+                    if (!imageRequestId) {
+                        const id = crypto.randomUUID();
+                        imageRequestId = id;
+                        const progress = hasVariants ? `Generando imagen principal para ${variants.length + 1} formatos…` : "Generando imagen…";
+                        setImageRequests(requests => [...requests, { id, prompt: data.prompt, model: imageModel.label, progress }]);
+                        setActiveChat(chat => chat?.id === chatId && chat?.title === "Nuevo chat"
+                            ? { ...chat, title: data.prompt.trim().slice(0, 80) || chat.title } : chat);
+                        if (getValues("prompt") === data.prompt) {
+                            setValue("prompt", "");
+                            requestAnimationFrame(() => {
+                                autoResize();
+                                textareaRef.current?.scrollIntoView({ block: "nearest" });
+                            });
+                        }
+                        setChatReference(null);
+                        lastImageSubmit.current = { time: Date.now(), prompt: data.prompt };
+                        submissionInFlight.current = false;
+                        setPendingGeneration(null);
+                    }
                     const response = await fetch("/api/generate-image", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
                     const result = await response.json().catch(() => ({})) as { task_id?: string; error?: string };
                     if (!response.ok || !result.task_id) throw new Error(generationError(result) ?? "No se pudo enviar la generación.");
                     submittedImages += 1;
+                    void mutate(key => typeof key === "string" && key.startsWith("/api/generation-chats?"));
                     await revalidateImageTasks();
                     return result.task_id;
                 };
 
-                setPendingGeneration(current => current ? { ...current, progress: hasVariants ? `Generando imagen principal para ${variants.length + 1} formatos…` : "Generando imagen…" } : current);
                 const baseTaskId = await submitImage(sizeAspect, data.prompt);
                 if (hasVariants && referenceSlot) {
-                    const reference = await waitForImageResult(baseTaskId, progress => setPendingGeneration(current => current ? { ...current, progress } : current));
+                    const reference = await waitForImageResult(baseTaskId, progress => updateImageRequest({ progress }));
                     for (const [index, [ratio, label]] of variants.entries()) {
-                        setPendingGeneration(current => current ? { ...current, progress: `Adaptando formato ${label} (${index + 1}/${variants.length})…` } : current);
+                        updateImageRequest({ progress: `Adaptando formato ${label} (${index + 1}/${variants.length})…` });
                         await submitImage(ratio, makeVariantPrompt(label), reference);
                     }
                 }
-                showConversation();
+                setImageRequests(requests => requests.filter(request => request.id !== imageRequestId));
             }
         } catch (error) {
             const message = error instanceof Error ? error.message : "";
-            if (mode === "image" && submittedImages > 0 && submittedImages < selectedImageFormats.length) {
-                const translated = /^ERR_[A-Z0-9_]+$/.test(message) && tErrors.has(message as never)
-                    ? tErrors(message as never) : message;
-                setApiErrorDetail(`Se enviaron ${submittedImages} de ${selectedImageFormats.length} formatos. Faltan ${selectedImageFormats.length - submittedImages}. ${translated || "Revisa el historial antes de volver a generar."}`);
-                setApiError("ERR_GENERIC");
+            if (imageRequestId) {
+                const detail = /^ERR_[A-Z0-9_]+$/.test(message) && tErrors.has(message as never)
+                    ? tErrors(message, { max: imageModel.prompt_max ?? 10000 }) : message;
+                const partial = submittedImages > 0 ? `Se enviaron ${submittedImages} de ${selectedImageFormats.length} formatos. ` : "";
+                updateImageRequest({ error: partial + (detail || tErrors("ERR_GENERATION_CONNECTION_INTERRUPTED")) });
             } else if (/^ERR_[A-Z0-9_]+$/.test(message)) {
                 setApiErrorDetail(null);
                 setApiError(message);
@@ -935,15 +973,18 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 setApiError("ERR_GENERATION_CONNECTION_INTERRUPTED");
             }
         } finally {
-            submissionInFlight.current = false;
-            setPendingGeneration(null);
+            // A background request may finish while a newer submission holds the lock.
+            if (!imageRequestId) {
+                submissionInFlight.current = false;
+                setPendingGeneration(null);
+            }
         }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            if (!submissionInFlight.current) void handleSubmit(onSubmit)();
+            if (!e.repeat && !e.nativeEvent.isComposing && !submissionInFlight.current) void handleSubmit(onSubmit)();
         }
     };
 
@@ -1003,6 +1044,25 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {!composerCollapsed && imageRequests.length > 0 && (
+                <ul aria-label="Solicitudes de imagen" aria-live="polite" className="mx-4 mt-2 max-h-[22dvh] shrink-0 space-y-2 overflow-y-auto">
+                    {imageRequests.map(request => (
+                        <li key={request.id} className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs">
+                            {request.error ? <AlertCircle className="size-4 shrink-0 text-amber-400" /> : <Loader2 className="size-4 shrink-0 animate-spin text-brand" />}
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium" title={request.prompt}>{request.prompt || request.model}</p>
+                                {request.error ? <>
+                                    <p role="alert" className="mt-1 break-words text-amber-300">{request.error}</p>
+                                    {request.prompt && <button type="button" className="mt-2 underline" onClick={() => navigator.clipboard.writeText(request.prompt)}>Copiar prompt</button>}
+                                </> : <p className="mt-1 text-white/65">{request.progress}</p>}
+                            </div>
+                            {request.error && <button type="button" aria-label="Cerrar error" className="px-1 text-base"
+                                onClick={() => setImageRequests(requests => requests.filter(item => item.id !== request.id))}>×</button>}
+                        </li>
+                    ))}
+                </ul>
+            )}
 
             {pendingGeneration && (
                 <div className="mt-2 flex max-w-full items-center gap-3 rounded-2xl border border-brand/25 bg-[#111111] px-4 py-3 text-white shadow-xl">
@@ -1177,6 +1237,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                 ) : (
                                     <textarea
                                         ref={textareaRef}
+                                        disabled={creatingChat}
                                         rows={1}
                                         value={prompt}
                                         onChange={(e) => { setValue("prompt", e.target.value); autoResize(); }}

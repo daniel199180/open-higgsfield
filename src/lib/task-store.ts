@@ -14,6 +14,7 @@ type TaskEntry = AnyTask & { events: NonNullable<AnyTask["events"]>; _done: bool
 const g = global as typeof globalThis & {
     __taskMemStore?: Map<string, TaskEntry>;
     __taskInitPromise?: Promise<void>;
+    __taskWrite?: Promise<void>;
 };
 if (!g.__taskMemStore) g.__taskMemStore = new Map<string, TaskEntry>();
 const memStore = g.__taskMemStore;
@@ -70,7 +71,18 @@ async function saveTasksToFile(snapshot: AnyTask[]): Promise<void> {
     }
 }
 
-export async function saveTasks(): Promise<void> {
+// Route bundles share the same temporary file. Serialize snapshots, not provider calls.
+function enqueueWrite(write: () => Promise<void>) {
+    const next = (g.__taskWrite ?? Promise.resolve()).then(write);
+    g.__taskWrite = next.catch(() => {});
+    return next;
+}
+
+export function saveTasks(): Promise<void> {
+    return enqueueWrite(saveSnapshot);
+}
+
+async function saveSnapshot() {
     const snapshot = buildSnapshot();
     const results = await Promise.allSettled([
         saveTasksToFile(snapshot),
@@ -145,10 +157,12 @@ export function setTask(task: AnyTask & { events: NonNullable<AnyTask["events"]>
 
 export async function deleteTask(taskId: string) {
     memStore.delete(taskId);
-    await Promise.all([
-        deletePersistedTask(taskId),
-        saveTasksToFile(buildSnapshot()),
-    ]);
+    await enqueueWrite(async () => {
+        await Promise.all([
+            deletePersistedTask(taskId),
+            saveTasksToFile(buildSnapshot()),
+        ]);
+    });
 }
 
 export function pushEvent(taskId: string, event: NonNullable<AnyTask["events"]>[number]) {

@@ -68,7 +68,7 @@ export function AttachmentButton(props: AttachmentButtonProps) {
             <DialogContent showCloseButton={false} initialFocus={false}
                 className="flex max-h-[92dvh] max-w-[calc(100%-1.25rem)] flex-col gap-0 overflow-hidden rounded-3xl border border-white/10 bg-[#131313] p-0 text-white shadow-2xl sm:max-w-[min(920px,94vw)]">
                 <header className="flex items-center gap-3 border-b border-white/10 px-4 py-4 sm:px-6 sm:py-5">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#ff4d4d]/10 text-[#ff6565]"><Paperclip size={20} /></span>
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"><Paperclip size={20} /></span>
                     <div className="flex-1">
                         <DialogTitle className="text-lg font-semibold">{props.filesOnly ? "Adjuntar imágenes" : "Adjuntar archivos"}</DialogTitle>
                         <DialogDescription className="mt-1 text-xs text-white/55">Puedes subir un archivo, pegar un enlace o elegir de la galería.</DialogDescription>
@@ -162,15 +162,15 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
                         {slots.map(s => <option key={s.id} value={s.id}>{s.label}{s.required ? " *" : ""}{attachments.some(item => item.roleId === s.id) ? " ✓" : ""}</option>)}
                     </select> : <h3 className="font-semibold">{slot.label}</h3>}
                     {(slot.description || slot.required) && <p className="mt-1.5 text-xs leading-5 text-white/55">
-                        {slot.required && <span className="mr-2 text-[#ff8383]">Obligatorio</span>}{slot.description}
+                        {slot.required && <span className="mr-2 text-brand">Obligatorio</span>}{slot.description}
                     </p>}
                 </div>
                 {capacity > 0 ? <>
                     <input ref={inputRef} type="file" hidden accept={kind === "image" ? "image/png,image/jpeg,image/webp,image/avif,image/gif" : `${kind}/*`} multiple={slot.multiple} disabled={disabled}
                         onChange={event => { addFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
                     <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()}
-                        className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/[.025] py-4 transition hover:border-[#ff6565] hover:bg-[#ff4d4d]/5 disabled:opacity-50 md:py-7">
-                        <KindIcon size={26} className="text-[#ff6868]" />
+                        className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/[.025] py-4 transition hover:border-brand hover:bg-brand/5 disabled:opacity-50 md:py-7">
+                        <KindIcon size={26} className="text-brand" />
                         <span className="font-semibold">Subir {labels[kind]}</span>
                         {kind === "image" && <span className="text-xs text-white/50">Hasta 20 MB por imagen</span>}
                     </button>
@@ -194,7 +194,7 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
                                     <img src={item.previewUrl} alt="" className="size-10 rounded-lg object-cover" /> : <Paperclip size={16} />}
                             <div className="min-w-0 flex-1 text-xs"><p className="truncate font-medium">{label}</p>
                                 <p className="truncate text-white/55">{item.file?.name ?? item.url}</p></div>
-                            {!filesOnly && item.kind === "image" && item.file && <button type="button" disabled={busy || savedIds.includes(item.id)} onClick={() => saveImage(item)} className="text-xs text-[#ff8080] disabled:text-white/50">{savedIds.includes(item.id) ? "Guardada" : "Guardar"}</button>}
+                            {!filesOnly && item.kind === "image" && item.file && <button type="button" disabled={busy || savedIds.includes(item.id)} onClick={() => saveImage(item)} className="text-xs text-brand disabled:text-white/50">{savedIds.includes(item.id) ? "Guardada" : "Guardar"}</button>}
                             <button type="button" disabled={busy} aria-label={`Quitar ${label}`} className="grid size-8 place-items-center rounded-lg hover:bg-white/10"
                                 onClick={() => { onAttachmentsChange(attachments.filter(a => a.id !== item.id)); setSlotId(item.roleId); setError(""); }}><X size={16} /></button>
                         </div>;
@@ -204,12 +204,12 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
             <GalleryResourcePicker key={kind} kind={kind} disabled={disabled} onPick={addUrl} selected={current.map(attachmentSource).filter(Boolean)} />
         </div>
         <footer className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-3 sm:px-6 sm:py-4">
-            {error ? <p role="alert" className="text-xs text-[#ff8a8a]">{error}</p> :
+            {error ? <p role="alert" className="text-xs text-amber-300">{error}</p> :
                 <span role="status" className="flex items-center gap-2 text-xs text-white/60">
                     {busy ? <><Loader2 size={16} className="animate-spin" />Cargando…</> :
                         attachments.length ? <><Check size={15} />{attachments.length} {attachments.length === 1 ? "archivo adjunto" : "archivos adjuntos"}</> : "Sin archivos adjuntos"}
                 </span>}
-            <DialogClose type="button" disabled={busy} className="rounded-xl bg-[#c62828] px-6 py-2.5 text-sm font-semibold transition hover:bg-[#e53935] disabled:opacity-50">Listo</DialogClose>
+            <DialogClose type="button" disabled={busy} className="rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold transition hover:bg-[#005e79] disabled:opacity-50">Listo</DialogClose>
         </footer>
     </>;
 }

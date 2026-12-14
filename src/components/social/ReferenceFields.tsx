@@ -2,7 +2,7 @@
 
 import { applications, categories, priorities, type ReferenceOptions } from "@/social/visual-references";
 
-const input = "mt-1.5 block w-full min-w-0 rounded-xl border border-white/15 bg-[#101010] px-3 py-2.5 text-xs text-white focus:border-red-400";
+const input = "mt-1.5 block w-full min-w-0 rounded-xl border border-white/15 bg-[#101010] px-3 py-2.5 text-xs text-white focus:border-brand";
 const selectors = [
     ["category", "Qué tomar de la imagen", categories, "style"],
     ["applyTo", "Aplicar en", applications, "all"],
@@ -25,7 +25,7 @@ export function ReferenceFields({ value, onChange }: {
         </label>)}
         <label className="col-span-full mt-1">
             <span className="flex justify-between">Influencia orientativa <strong className="text-white">{value.influence ?? 70}%</strong></span>
-            <input type="range" className="mt-1 block h-6 w-full accent-[#ff4d4d]" min={1} max={100} value={value.influence ?? 70}
+            <input type="range" className="mt-1 block h-6 w-full accent-brand" min={1} max={100} value={value.influence ?? 70}
                 aria-label="Influencia orientativa" onChange={event => onChange({ influence: Number(event.target.value) })} />
             <span className="text-[11px] leading-4 text-white/50">La IA interpreta este porcentaje como una indicación de estilo.</span>
         </label>
@@ -35,8 +35,8 @@ export function ReferenceFields({ value, onChange }: {
                 onChange={event => onChange({ [key]: event.target.value })} />
         </label>)}
         <div className="col-span-full flex flex-wrap gap-x-5 gap-y-2">
-            <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-[#ff4d4d]" checked={value.enabled !== false} onChange={event => onChange({ enabled: event.target.checked })} />Usar al generar</label>
-            <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-[#ff4d4d]" checked={!!value.approved} onChange={event => onChange({ approved: event.target.checked })} />Diseño aprobado</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-brand" checked={value.enabled !== false} onChange={event => onChange({ enabled: event.target.checked })} />Usar al generar</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-brand" checked={!!value.approved} onChange={event => onChange({ approved: event.target.checked })} />Diseño aprobado</label>
         </div>
     </div>;
 }

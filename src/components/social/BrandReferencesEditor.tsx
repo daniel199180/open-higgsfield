@@ -15,7 +15,7 @@ export function BrandReferencesEditor({ references, disabled, onChange, onUpload
     const approved = references.filter(ref => ref.approved);
     const update = (patch: Partial<VisualReference>) => onChange(references.map(ref => ref === item ? { ...ref, ...patch } : ref));
     return <fieldset id="brand-references" disabled={disabled} className="@container min-w-0 scroll-mt-24 space-y-4" aria-label="Referencias visuales">
-        <h4 className="flex items-center gap-3 text-sm font-semibold"><span className="text-xs font-semibold text-[#ff4d4d]">02</span>Referencias visuales <span className="ml-auto text-xs font-normal text-white/60">{references.length}/{MAX_BRAND_REFERENCES}</span></h4>
+        <h4 className="flex items-center gap-3 text-sm font-semibold"><span className="text-xs font-semibold text-brand">02</span>Referencias visuales <span className="ml-auto text-xs font-normal text-white/60">{references.length}/{MAX_BRAND_REFERENCES}</span></h4>
         <p className="text-xs leading-5 text-white/60">Elige qué tomar de cada imagen. La estrella identifica los diseños aprobados. Solo se envían las referencias activas que correspondan a la pieza.</p>
         {approved.length > 0 && <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="mr-1 inline-flex items-center gap-1.5 text-amber-200"><Star size={13} fill="currentColor" />Aprobados · {approved.length}</span>
@@ -25,7 +25,7 @@ export function BrandReferencesEditor({ references, disabled, onChange, onUpload
         {item && <>
             <div className="grid grid-cols-3 gap-2 @min-[520px]:grid-cols-4">
                 {references.map(ref => <button type="button" key={ref.assetId} onClick={() => onSelect(ref.assetId)} aria-pressed={ref === item}
-                    className="relative min-w-0 overflow-hidden rounded-xl border border-white/10 bg-white/[.03] text-left aria-pressed:border-[#ff4d4d] aria-pressed:bg-[#ff4d4d]/10">
+                    className="relative min-w-0 overflow-hidden rounded-xl border border-white/10 bg-white/[.03] text-left aria-pressed:border-brand aria-pressed:bg-brand/10">
                     <img src={`/api/workflows/assets/${ref.assetId}`} alt="" className="aspect-square w-full object-contain" />
                     {ref.approved && <span aria-label="Aprobado" className="absolute right-1 top-1 rounded-full bg-black/80 p-1 text-amber-300"><Star size={13} fill="currentColor" /></span>}
                     <span className="block truncate px-2 pt-2 text-xs font-semibold">@{ref.name}</span>
@@ -39,8 +39,8 @@ export function BrandReferencesEditor({ references, disabled, onChange, onUpload
                 </div>
                 <ReferenceFields value={item} onChange={update} />
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs">
-                    <button type="button" disabled={item.enabled === false || !/^[a-z][a-z0-9_-]{0,39}$/.test(item.name)} onClick={() => onMention(item.name)} className="flex items-center gap-1 text-[#ff7777] disabled:opacity-40"><AtSign size={14} />Mencionar en reglas</button>
-                    <button type="button" aria-label={`Quitar referencia ${item.name}`} onClick={() => onChange(references.filter(ref => ref !== item))} className="flex items-center gap-1 p-1 text-white/60 hover:text-red-300"><Trash2 size={14} />Quitar</button>
+                    <button type="button" disabled={item.enabled === false || !/^[a-z][a-z0-9_-]{0,39}$/.test(item.name)} onClick={() => onMention(item.name)} className="flex items-center gap-1 text-brand disabled:opacity-40"><AtSign size={14} />Mencionar en reglas</button>
+                    <button type="button" aria-label={`Quitar referencia ${item.name}`} onClick={() => onChange(references.filter(ref => ref !== item))} className="flex items-center gap-1 p-1 text-white/60 hover:text-amber-300"><Trash2 size={14} />Quitar</button>
                 </div>
             </div>
         </>}

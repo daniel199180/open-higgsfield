@@ -69,9 +69,9 @@ export function ControlsPill({ model, fieldValues, onFieldChange, count }: Contr
                                                 onClick={() => onFieldChange(field.id, o)}
                                                 className="rounded-[8px] border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[.04em] transition-colors cursor-pointer"
                                                 style={active ? {
-                                                    background: "rgba(255,77,77,.14)",
-                                                    borderColor: "rgba(255,77,77,.4)",
-                                                    color: "#ff4d4d",
+                                                    background: "rgba(16,204,242,.14)",
+                                                    borderColor: "rgba(16,204,242,.4)",
+                                                    color: "var(--brand)",
                                                 } : {
                                                     background: "rgba(255,255,255,.04)",
                                                     borderColor: "rgba(255,255,255,.1)",

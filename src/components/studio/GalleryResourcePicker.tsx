@@ -69,7 +69,7 @@ export function GalleryResourcePicker({ kind, onPick, disabled, selected }: Gall
                 </label>
             </div>
             {isLoading ? <div role="status" className="grid min-h-44 place-items-center text-white/50"><Loader2 size={22} className="animate-spin" /><span className="sr-only">Cargando galería</span></div>
-                : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-red-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
+                : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-amber-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
                 : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>
                 : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {data.resources.map(resource => {
@@ -77,9 +77,9 @@ export function GalleryResourcePicker({ kind, onPick, disabled, selected }: Gall
                         return <HiddenMedia key={resource.id} hidden={resource.hiddenByDefault} className="aspect-square min-w-0">
                             <button type="button" title={resource.title} aria-label={resource.title} disabled={disabled || picked}
                                 onClick={() => onPick(resource)}
-                                className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-[#ff5959]" : ""}`}>
+                                className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-brand" : ""}`}>
                                 <GalleryTile resource={resource} />
-                                {picked && <span className="absolute bottom-2 left-2 rounded-full bg-[#c62828] p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
+                                {picked && <span className="absolute bottom-2 left-2 rounded-full bg-primary p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
                             </button>
                         </HiddenMedia>;
                     })}

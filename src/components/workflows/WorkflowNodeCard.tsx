@@ -23,7 +23,7 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<CanvasNode>) {
         {(node.kind === "prompt" || node.kind === "audio" || state?.value?.kind === "text") && <p className="wf-node-text">{state?.value?.text ?? node.config.text ?? "Escribe tu idea…"}</p>}
         {node.kind === "salesAngles" && <div className="wf-angles-node-list">{node.config.angles?.map((angle, index) => <div className="wf-angles-node-row" key={angle.id}>
             <span>{index + 1}. {angle.text || "Nuevo ángulo"}</span><small>{angleFormats(angle).filter(format => !!format.format).length} {angleFormats(angle).filter(format => !!format.format).length === 1 ? "formato" : "formatos"} · {state?.angles?.[angle.id] ? statusLabels[state.angles[angle.id].status] : "pendiente"}</small>
-            <Handle type="source" position={Position.Right} id={`angle:${angle.id}`} style={{ top: 113 + index * 32, background: "#ff4d4d" }} />
+            <Handle type="source" position={Position.Right} id={`angle:${angle.id}`} style={{ top: 113 + index * 32, background: "var(--brand)" }} />
         </div>)}</div>}
         {preview && <HiddenMedia hidden={data.hiddenAssetIds?.includes(preview)} className="nodrag">{outputKind(node) === "audio" ? <audio className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="none" /> : outputKind(node) === "video" ? <video className="nodrag wf-preview" src={`/api/workflows/assets/${preview}`} controls preload="metadata" /> : <img className="wf-preview" src={`/api/workflows/assets/${preview}`} alt="Resultado del bloque" />}</HiddenMedia>}
         {node.kind === "asset" && !preview && <div className="wf-placeholder"><Upload size={22} /><span>Elige una imagen de la galería o súbela</span></div>}
@@ -31,14 +31,14 @@ export function WorkflowNodeCard({ data, selected }: NodeProps<CanvasNode>) {
         {node.kind === "manualTrigger" && !state && <p className="wf-node-text">Se activa al pulsar Ejecutar. No inicia automáticamente.</p>}
         {state && <div className={`wf-status wf-status-${state.status}`} role="status">{busy && <LoaderCircle size={13} className="animate-spin" />}{statusLabels[state.status]}{busy && state.startedAt && <span>{Math.max(0, Math.floor((now - state.startedAt) / 1000))} s</span>}</div>}
         {state?.error && <p className="wf-node-error">{state.error}</p>}
-        {node.kind !== "manualTrigger" && <><Handle type="target" position={Position.Left} id="start" style={{ top: 16, background: "#ff4d4d" }} /><span className="wf-port-label" style={{ top: 5 }}>inicio</span></>}
+        {node.kind !== "manualTrigger" && <><Handle type="target" position={Position.Left} id="start" style={{ top: 16, background: "var(--brand)" }} /><span className="wf-port-label" style={{ top: 5 }}>inicio</span></>}
         {["image", "video", "audio"].includes(node.kind) && <>
             <Handle type="target" position={Position.Left} id="prompt" style={{ top: 47, background: "#bdbdbd" }} /><span className="wf-port-label" style={{ top: 37 }}>texto</span>
-            {slots.map((slot, index) => <div key={slot.id}><Handle type="target" position={Position.Left} id={`slot:${slot.id}`} style={{ top: 90 + index * 26, background: "#ff4d4d" }} /><span className="wf-port-label" style={{ top: 80 + index * 26 }}>{slot.label}</span></div>)}
+            {slots.map((slot, index) => <div key={slot.id}><Handle type="target" position={Position.Left} id={`slot:${slot.id}`} style={{ top: 90 + index * 26, background: "var(--brand)" }} /><span className="wf-port-label" style={{ top: 80 + index * 26 }}>{slot.label}</span></div>)}
             {slots.length > 1 && <div style={{ height: slots.length * 22 }} />}
         </>}
         {node.kind === "salesAngles" && <><Handle type="target" position={Position.Left} id="prompt" style={{ top: 47, background: "#bdbdbd" }} /><span className="wf-port-label" style={{ top: 37 }}>contexto</span></>}
         {["approval", "output"].includes(node.kind) && <Handle type="target" position={Position.Left} id="input" />}
-        {node.kind !== "output" && <Handle type="source" position={Position.Right} id="output" style={{ background: node.kind === "manualTrigger" ? "#ff4d4d" : outputKind(node) === "text" ? "#bdbdbd" : "#ff4d4d" }} />}
+        {node.kind !== "output" && <Handle type="source" position={Position.Right} id="output" style={{ background: node.kind === "manualTrigger" ? "var(--brand)" : outputKind(node) === "text" ? "#bdbdbd" : "var(--brand)" }} />}
     </div>;
 }

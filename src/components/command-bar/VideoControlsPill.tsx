@@ -20,7 +20,7 @@ export function VideoControlsPill({ model, settings, onSettingsChange }: Props) 
             <input className={inputClass} value={settings.negativePrompt} onChange={e => update({ negativePrompt: e.target.value })} />
         </label>}
         {model.cfg_scale && <label>Escala CFG · {settings.cfgScale.toFixed(2)}
-            <input type="range" min="0" max="1" step="0.01" value={settings.cfgScale} className="block w-full accent-red-500"
+            <input type="range" min="0" max="1" step="0.01" value={settings.cfgScale} className="block w-full accent-brand"
                 onChange={e => update({ cfgScale: e.target.valueAsNumber })} />
         </label>}
         {!model.custom_fields.some(f => f.id === "seed") && <label>Semilla

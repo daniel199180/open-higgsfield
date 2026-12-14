@@ -29,7 +29,7 @@ export function DesignSystemPill({ brands, selectedId, loading, onSelect, emptyL
                 <button
                     type="button"
                     onClick={() => { onSelect(""); setOpen(false); }}
-                    className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs ${!selectedId ? "bg-[#ff4d4d]/10 text-[#ff4d4d]" : "text-white hover:bg-white/[.06]"}`}
+                    className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs ${!selectedId ? "bg-brand/10 text-brand" : "text-white hover:bg-white/[.06]"}`}
                 >
                     <span>Sin sistema de diseño</span>{!selectedId && <Check className="h-3.5 w-3.5" />}
                 </button>
@@ -38,7 +38,7 @@ export function DesignSystemPill({ brands, selectedId, loading, onSelect, emptyL
                         key={brand.id}
                         type="button"
                         onClick={() => { onSelect(brand.id); setOpen(false); }}
-                        className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs ${brand.id === selectedId ? "bg-[#ff4d4d]/10 text-[#ff4d4d]" : "text-white hover:bg-white/[.06]"}`}
+                        className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs ${brand.id === selectedId ? "bg-brand/10 text-brand" : "text-white hover:bg-white/[.06]"}`}
                     >
                         <span className="h-3 w-3 shrink-0 rounded-full border border-white/20" style={{ background: brand.primaryColor }} />
                         <span className="min-w-0 flex-1 truncate">{brand.name}</span>
@@ -50,7 +50,7 @@ export function DesignSystemPill({ brands, selectedId, loading, onSelect, emptyL
             <button
                 type="button"
                 onClick={() => { setOpen(false); window.dispatchEvent(new Event("open-higgsfield:open-social")); }}
-                className="mt-2 w-full rounded-xl border border-white/10 px-2.5 py-2 text-left text-xs font-semibold text-[#ff4d4d] hover:bg-white/[.05]"
+                className="mt-2 w-full rounded-xl border border-white/10 px-2.5 py-2 text-left text-xs font-semibold text-brand hover:bg-white/[.05]"
             >
                 {loading ? "Cargando marcas…" : "Administrar sistemas de diseño"}
             </button>

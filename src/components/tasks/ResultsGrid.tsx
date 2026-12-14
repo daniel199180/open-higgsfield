@@ -8,7 +8,8 @@ import { IMAGE_CAPABILITIES } from "@/models/capabilities/image";
 import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
 import { Lightbox } from "@/components/tasks/Lightbox";
 import { useVideoTasks, revalidateVideoTasks } from "@/hooks/useVideoTasks";
-import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
+import { useImageDeletion } from "./useImageDeletion";
+import { useImageTasks } from "@/hooks/useImageTasks";
 import type { VideoTask, ImageTask, TaskEvent } from "@/types";
 import { isLayerTask } from "@/lib/image-layer-task";
 import { HiddenMedia } from "@/components/ui/HiddenMedia";
@@ -51,14 +52,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
         revalidateVideoTasks();
     }, []);
 
-    const handleDeleteImage = useCallback(async (id: string, index?: number) => {
-        if (!window.confirm(index === undefined ? "¿Eliminar esta generación?" : "¿Eliminar esta imagen? Las ediciones que la usan podrían dejar de funcionar.")) return false;
-        const response = await fetch(`/api/image-tasks/${id}${index === undefined ? "" : `?index=${index}`}`, { method: "DELETE" });
-        if (!response.ok) { window.alert("No se pudo eliminar la imagen."); return false; }
-        revalidateImageTasks();
-        window.dispatchEvent(new Event("open-higgsfield:gallery-updated"));
-        return true;
-    }, []);
+    const { requestDelete, confirmation } = useImageDeletion();
 
     const openLightbox = useCallback((images: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string, sourceIndex?: number) => {
         setLightbox({ images, index, modelId, prompt, mediaType, sourceTaskId, sourceIndex });
@@ -133,7 +127,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                                     <ImageResultCard
                                         key={task.task_id}
                                         task={task}
-                                        onDelete={handleDeleteImage}
+                                        onDelete={requestDelete}
                                         onLightbox={openLightbox}
                                         t={t}
                                     />
@@ -141,13 +135,14 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                         </AnimatePresence>
                     </div>
                     {hasMore && <div className="flex justify-center pt-7">
-                        <button type="button" disabled={loadingMore} onClick={() => setHistoryLimit((current) => current + HISTORY_PAGE_SIZE)} className="rounded-xl border border-white/15 bg-white/[.04] px-5 py-2.5 text-sm font-semibold text-white/75 transition hover:border-[#ff4d4d]/60 hover:text-white disabled:cursor-wait disabled:opacity-50">
+                        <button type="button" disabled={loadingMore} onClick={() => setHistoryLimit((current) => current + HISTORY_PAGE_SIZE)} className="rounded-xl border border-white/15 bg-white/[.04] px-5 py-2.5 text-sm font-semibold text-white/75 transition hover:border-brand/60 hover:text-white disabled:cursor-wait disabled:opacity-50">
                             {loadingMore ? "Cargando…" : "Cargar más"}
                         </button>
                     </div>}
                 </div>
             )}
 
+            {confirmation}
             {lightbox && (
                 <Lightbox
                     images={lightbox.images}
@@ -273,7 +268,7 @@ function VideoResultCard({
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                     <motion.div
                         className="h-9 w-9 rounded-full"
-                        style={{ border: "2.5px solid #ff4d4d", borderTopColor: "transparent" }}
+                        style={{ border: "2.5px solid var(--brand)", borderTopColor: "transparent" }}
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
@@ -321,9 +316,9 @@ function VideoResultCard({
             {isFailed && (
                 <div className="flex items-center justify-center rounded-[18px]" style={{ width: 320, height: 240, background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.06)" }}>
                     <div className="text-center px-4">
-                        <AlertCircle className="h-6 w-6 mx-auto mb-1" style={{ color: "#ff6b6b" }} />
-                        <p className="text-[11px] line-clamp-2" style={{ color: "#ff6b6b" }}>{errorMsg}</p>
-                        {task.provider_id === "openrouter" && task.provider_operation && <button type="button" disabled={recovering} onClick={event => { event.stopPropagation(); void recoverVideo(); }} className="relative z-10 mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/70 px-3 py-1.5 text-[11px] text-white transition hover:border-[#ff4d4d] disabled:opacity-50"><RefreshCw className={`h-3 w-3 ${recovering ? "animate-spin" : ""}`} />{recovering ? "Recuperando…" : "Recuperar video"}</button>}
+                        <AlertCircle className="h-6 w-6 mx-auto mb-1" style={{ color: "var(--destructive)" }} />
+                        <p className="text-[11px] line-clamp-2" style={{ color: "var(--destructive)" }}>{errorMsg}</p>
+                        {task.provider_id === "openrouter" && task.provider_operation && <button type="button" disabled={recovering} onClick={event => { event.stopPropagation(); void recoverVideo(); }} className="relative z-10 mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/70 px-3 py-1.5 text-[11px] text-white transition hover:border-brand disabled:opacity-50"><RefreshCw className={`h-3 w-3 ${recovering ? "animate-spin" : ""}`} />{recovering ? "Recuperando…" : "Recuperar video"}</button>}
                     </div>
                     <div className="absolute bottom-2 left-2 text-[9px] font-bold px-2 py-0.5 rounded-md" style={{ background: "rgba(0,0,0,.5)", color: "rgba(244,247,251,.72)" }}>
                         {modelLabel}
@@ -348,7 +343,7 @@ function VideoResultCard({
                                 <Download className="h-3.5 w-3.5" />
                             </a>
                         )}
-                        <button onClick={(e) => { e.stopPropagation(); onDelete(task.task_id); }} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-red-400" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
+                        <button onClick={(e) => { e.stopPropagation(); onDelete(task.task_id); }} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-amber-400" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
                             <Trash2 className="h-3.5 w-3.5" />
                         </button>
                     </div>
@@ -369,7 +364,7 @@ function ImageResultCard({
     t,
 }: {
     task: ImageTask;
-    onDelete: (id: string, index?: number) => Promise<boolean>;
+    onDelete: (id: string, index?: number, onDeleted?: () => void) => void;
     onLightbox: (urls: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string, sourceIndex?: number) => void;
     t: ReturnType<typeof useTranslations<"tasks">>;
 }) {
@@ -422,7 +417,7 @@ function ImageResultCard({
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                     <motion.div
                         className="h-9 w-9 rounded-full"
-                        style={{ border: "2.5px solid #ff4d4d", borderTopColor: "transparent" }}
+                        style={{ border: "2.5px solid var(--brand)", borderTopColor: "transparent" }}
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
@@ -448,12 +443,12 @@ function ImageResultCard({
             >
                 <div className="absolute inset-0 flex items-center justify-center">
                     <div className="text-center px-4">
-                        <AlertCircle className="h-6 w-6 mx-auto mb-1" style={{ color: "#ff6b6b" }} />
-                        <p className="text-[11px] line-clamp-3" style={{ color: "#ff6b6b" }}>{formatFailureMessage(errorMsg, status)}</p>
+                        <AlertCircle className="h-6 w-6 mx-auto mb-1" style={{ color: "var(--destructive)" }} />
+                        <p className="text-[11px] line-clamp-3" style={{ color: "var(--destructive)" }}>{formatFailureMessage(errorMsg, status)}</p>
                     </div>
                 </div>
                 <div className="absolute top-2 right-2">
-                    <button onClick={() => void onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-red-400" style={{ background: "rgba(0,0,0,.5)" }}>
+                    <button onClick={() => void onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-amber-400" style={{ background: "rgba(0,0,0,.5)" }}>
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>
                 </div>
@@ -504,7 +499,7 @@ function ImageResultCard({
                     </div>
                 </motion.div>
                 </HiddenMedia>
-                <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen" onClick={async () => { if (await onDelete(task.task_id, idx)) setImages(current => current.map((item, index) => index === idx ? "" : item)); }} className="absolute left-2 top-2 z-20 grid h-[34px] w-[34px] place-items-center rounded-full bg-black/80 text-white hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen" onClick={() => onDelete(task.task_id, idx, () => setImages(current => current.map((item, index) => index === idx ? "" : item)))} className="absolute left-2 top-2 z-20 grid h-[34px] w-[34px] place-items-center rounded-full bg-black/80 text-white hover:text-amber-400"><Trash2 className="h-4 w-4" /></button>
                 </div>
             ))}
         </>

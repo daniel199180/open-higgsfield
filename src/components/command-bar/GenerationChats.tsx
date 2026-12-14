@@ -68,7 +68,7 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
         {detail ? <>
             <div className="flex items-center justify-between gap-2">
                 <button className={button} onClick={() => setView("chats")}>Volver a chats</button>
-                {thread.data && <button type="button" className="flex items-center gap-2 rounded-lg p-2 text-xs text-red-300 hover:bg-red-400/10" onClick={() => { setError(""); setDeletion(thread.data!.chat); }}><Trash2 size={15} />Eliminar chat</button>}
+                {thread.data && <button type="button" className="flex items-center gap-2 rounded-lg p-2 text-xs text-amber-300 hover:bg-amber-400/10" onClick={() => { setError(""); setDeletion(thread.data!.chat); }}><Trash2 size={15} />Eliminar chat</button>}
             </div>
             {thread.data && <div className="flex flex-wrap items-center gap-2">{renaming ?
                 <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void save(async () => {
@@ -88,10 +88,10 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
                 <DialogDescription className="leading-6 text-white/70 [overflow-wrap:anywhere]">
                     {deletion === "all" ? "Se eliminarán todos los chats de generación." : `Se eliminará «${deletion?.title}».`} Esta acción no se puede deshacer. Las imágenes y los videos seguirán en la galería.
                 </DialogDescription>
-                {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+                {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
                 <div className="flex justify-end gap-2">
                     <button type="button" className={button} disabled={busy} onClick={() => { setDeletion(null); setError(""); }}>Cancelar</button>
-                    <button type="button" className="rounded-lg bg-[#c62828] px-4 py-2.5 text-sm font-semibold disabled:opacity-50" disabled={busy}
+                    <button type="button" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50" disabled={busy}
                         onClick={() => void removeChats()}>{busy ? "Eliminando…" : deletion === "all" ? "Eliminar todos" : "Eliminar"}</button>
                 </div>
             </DialogContent>
@@ -99,7 +99,7 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
         {source.error ? <p role="alert">No se pudo cargar el historial. <button className={button} onClick={() => void source.mutate()}>Reintentar</button></p> : !source.data ? <p role="status">Cargando…</p> : <>
             {!detail && !list.data?.items.length && <p className="text-white/55">{search ? "Sin coincidencias." : legacy ? "No hay generaciones anteriores." : "Aún no hay chats."}</p>}
             {!detail && !legacy && !!list.data?.items.length && !search.trim() &&
-                <div className="flex justify-end"><button type="button" className="flex items-center gap-2 rounded-lg p-2 text-xs text-red-300 hover:bg-red-400/10"
+                <div className="flex justify-end"><button type="button" className="flex items-center gap-2 rounded-lg p-2 text-xs text-amber-300 hover:bg-amber-400/10"
                     onClick={() => { setError(""); setDeletion("all"); }}><Trash2 size={14} />Vaciar historial</button></div>}
             {!detail && !legacy && (list.data?.items as ChatSummary[])?.map(chat =>
                 <div key={chat.id} className="flex items-center rounded-xl border border-white/10 hover:bg-white/5">
@@ -108,7 +108,7 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
                         <small className="text-white/55">{chat.count} {chat.count === 1 ? "generación" : "generaciones"} · {new Date(chat.updatedAt).toLocaleDateString("es")}</small>
                     </button>
                     <button type="button" aria-label={`Eliminar chat ${chat.title}`} title="Eliminar chat" onClick={() => { setError(""); setDeletion(chat); }}
-                        className="mr-1 grid size-11 shrink-0 place-items-center rounded-xl text-white/55 hover:bg-red-400/10 hover:text-red-300"><Trash2 size={17} /></button>
+                        className="mr-1 grid size-11 shrink-0 place-items-center rounded-xl text-white/55 hover:bg-amber-400/10 hover:text-amber-300"><Trash2 size={17} /></button>
                 </div>)}
             {detail && !turns?.length && <p className="text-white/55">Escribe el primer prompt de este chat.</p>}
             {turns?.map(turn => <article key={turn.id} className="space-y-2 rounded-xl border border-white/10 p-3">

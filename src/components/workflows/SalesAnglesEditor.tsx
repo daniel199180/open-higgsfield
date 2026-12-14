@@ -1,4 +1,6 @@
 "use client";
+
+import { ModelDialog } from "@/components/command-bar/ModelDialog";
 /* eslint-disable @next/next/no-img-element -- Private authenticated workflow assets must not use the shared image optimizer. */
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Download, Plus, Trash2 } from "lucide-react";
@@ -52,11 +54,14 @@ export function SalesAnglesEditor({ angles, models, brands, state, hiddenAssetId
                     <button type="button" title="Eliminar" aria-label={`Eliminar ángulo ${index + 1}`} disabled={angles.length === 1} onClick={() => onChange(angles.filter(item => item.id !== angle.id))}><Trash2 size={13} /></button>
                 </div>}</div>
                 <label>Ángulo de venta<textarea rows={3} maxLength={2000} disabled={disabled} value={angle.text} placeholder="Ej.: Ahorra tiempo sin perder calidad" onChange={event => update(angle.id, { text: event.target.value })} /></label>
-                <label>Modelo de imagen<select disabled={disabled} value={angle.modelId} onChange={event => {
-                    const selected = models.find(item => item.id === event.target.value);
-                    const first = selected && angleFormatOptions(selected)[0];
-                    update(angle.id, { modelId: event.target.value, formatField: first?.field ?? "aspect_ratio", format: first?.value ?? "", additionalFormats: [], resolution: undefined });
-                }}><option value="">Elige un modelo</option>{models.filter(item => ["openrouter", "higgsfield", "apimart"].includes(item.provider ?? "") && rasterAngleModel(item)).map(item => <option value={item.id} key={item.id}>{item.group} · {item.label}</option>)}</select></label>
+                <label>Modelo de imagen<ModelDialog media="imagen" label={`Modelo del ángulo ${index + 1}`} className="mt-2 h-10 w-full"
+                    disabled={disabled} selectedId={angle.modelId} allowClear
+                    models={models.filter(item => ["openrouter", "higgsfield", "apimart"].includes(item.provider ?? "") && rasterAngleModel(item))}
+                    onSelect={modelId => {
+                        const selected = models.find(item => item.id === modelId);
+                        const first = selected && angleFormatOptions(selected)[0];
+                        update(angle.id, { modelId, formatField: first?.field ?? "aspect_ratio", format: first?.value ?? "", additionalFormats: [], resolution: undefined });
+                    }} /></label>
                 {model && <div className="wf-format-group"><span>Formatos/tamaños · {selectedFormats.length} seleccionado{selectedFormats.length === 1 ? "" : "s"}</span><div className="wf-format-options" role="group" aria-label={`Formatos del ángulo ${index + 1}`}>{formats.map(option => {
                     const selected = selectedFormats.some(item => item.formatField === option.field && item.format === option.value);
                     return <label className={`wf-format-choice ${selected ? "wf-format-selected" : ""}`} key={`${option.field}:${option.value}`}><input type="checkbox" disabled={disabled || (!selected && requestCount >= MAX_GENERATIONS)} checked={selected} onChange={event => {

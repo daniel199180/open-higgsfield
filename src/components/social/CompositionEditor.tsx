@@ -97,11 +97,11 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
 
     return <fieldset id="brand-composition" tabIndex={-1} disabled={disabled} aria-label="Composición y espaciado" className="min-w-0 scroll-mt-24 space-y-4 disabled:pointer-events-none">
         <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-[#ff4d4d]">06</span>
+            <span className="text-xs font-semibold text-brand">06</span>
             <h4 className="text-sm font-semibold">Composición y espaciado</h4>
             <span className="h-px flex-1 bg-white/10" />
             <label className="flex cursor-pointer items-center gap-2 text-xs text-white/70">
-                <input type="checkbox" aria-label="Activar composición y espaciado" checked={enabled} className="size-4 accent-[#ff4d4d]"
+                <input type="checkbox" aria-label="Activar composición y espaciado" checked={enabled} className="size-4 accent-brand"
                     onChange={event => onChange({ ...settings, enabled: event.target.checked })} />
                 {enabled ? "Activo" : "Activar"}
             </label>
@@ -111,7 +111,7 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
             <div className="rounded-2xl border border-white/10 bg-white/[.025] p-3 sm:p-4">
                 <div className="grid grid-cols-4 gap-1" role="group" aria-label="Formato de los márgenes">
                     {formats.map(option => <button type="button" key={option} onClick={() => setFormat(option)} aria-pressed={option === format}
-                        className="rounded-lg border border-transparent py-2 text-xs font-semibold text-white/55 hover:bg-white/5 aria-pressed:border-[#ff4d4d]/50 aria-pressed:bg-[#ff4d4d]/10 aria-pressed:text-white">
+                        className="rounded-lg border border-transparent py-2 text-xs font-semibold text-white/55 hover:bg-white/5 aria-pressed:border-brand/50 aria-pressed:bg-brand/10 aria-pressed:text-white">
                         {option}<span className="mt-0.5 block text-[10px] font-normal">{formatNames[option]}</span>
                     </button>)}
                 </div>
@@ -134,7 +134,7 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
                         <span className="flex justify-between">{sides[edge]}<span className="font-semibold tabular-nums text-white">{margins[edge]}%</span></span>
                         <input type="range" min={0} max={maxMargin} step={1} value={margins[edge]} aria-label={`Margen ${sides[edge].toLowerCase()}`}
                             aria-valuetext={margins[edge] + "%"} onChange={event => change(edge, Number(event.target.value))}
-                            className="mt-1 block h-6 w-full cursor-pointer accent-[#ff4d4d]" />
+                            className="mt-1 block h-6 w-full cursor-pointer accent-brand" />
                     </label>)}
                 </div>
             </div>
@@ -142,7 +142,7 @@ export function CompositionEditor({ value, onChange, hasLogo, colors, disabled }
             <div className="grid gap-3 sm:grid-cols-2">
                 {(Object.keys(labels) as Array<keyof typeof labels>).map(key => <label key={key} className="min-w-0 text-xs text-white/70">
                     {labels[key]}
-                    <select className="mt-2 block w-full rounded-xl border border-white/10 bg-[#151515] px-2 py-3 text-xs text-white focus:border-[#ff4d4d]"
+                    <select className="mt-2 block w-full rounded-xl border border-white/10 bg-[#151515] px-2 py-3 text-xs text-white focus:border-brand"
                         value={settings[key]} onChange={event => onChange({ ...settings, [key]: event.target.value })}>
                         {Object.entries(choices[key]).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </select>

@@ -36,7 +36,7 @@ export function useCompanySelection() {
 
 export function CompanySelect({ companies, selectedId, onSelect }: { companies: CompanyFolder[]; selectedId: string; onSelect: (id: string) => void }) {
     return <label className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#191919] px-3 py-2 text-xs text-white">
-        <Folder size={14} className="text-[#ff4d4d]" aria-hidden="true" />
+        <Folder size={14} className="text-brand" aria-hidden="true" />
         <span className="sr-only">Carpeta de empresa</span>
         <select aria-label="Carpeta de empresa" value={selectedId} onChange={event => {
             if (event.target.value === "__create") window.dispatchEvent(new Event("open-higgsfield:open-companies"));

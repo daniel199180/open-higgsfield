@@ -28,7 +28,7 @@ export function TogglePill({ label, icon, value, onChange }: TogglePillProps) {
                     width: 30,
                     height: 18,
                     padding: "0 3px",
-                    background: value ? "#c62828" : "rgba(255,255,255,.14)",
+                    background: value ? "var(--primary)" : "rgba(255,255,255,.14)",
                 }}
             >
                 <span

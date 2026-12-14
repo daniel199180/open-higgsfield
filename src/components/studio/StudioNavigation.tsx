@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PanelLeftClose, PanelLeftOpen, Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
 
 type Workspace = "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps";
 type Destination = Workspace | "usage";
 
-export function StudioNavigation({ workspace, onSelect }: { workspace: Workspace; onSelect: (destination: Destination) => void }) {
+export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { workspace: Workspace; expanded: boolean; onToggle: () => void; onSelect: (destination: Destination) => void }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -14,6 +15,9 @@ export function StudioNavigation({ workspace, onSelect }: { workspace: Workspace
 
   useEffect(() => {
     if (!open) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const closeOnDesktop = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
     const trigger = triggerRef.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -29,6 +33,7 @@ export function StudioNavigation({ workspace, onSelect }: { workspace: Workspace
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
       if (!document.querySelector('[role="dialog"][aria-modal="true"]')) trigger?.focus();
@@ -54,20 +59,45 @@ export function StudioNavigation({ workspace, onSelect }: { workspace: Workspace
   ];
 
   return <>
-    <button ref={triggerRef} type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="studio-navigation" onClick={() => setOpen(true)} className="fixed left-4 top-4 z-40 grid h-11 w-11 place-items-center rounded-2xl border border-white/15 bg-[#111111]/95 text-[#ff4d4d] shadow-xl backdrop-blur transition hover:border-[#ff4d4d]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff4d4d]">
+    <aside aria-label="Menú lateral" className="fixed inset-y-0 left-0 z-40 hidden w-[var(--studio-nav)] flex-col border-r border-white/10 bg-[#101010] text-white md:flex">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-3">
+        {expanded && <span className="pl-1 text-sm font-bold tracking-tight">OpenCreativity</span>}
+        <button type="button" aria-controls="desktop-navigation" aria-expanded={expanded}
+          title={expanded ? "Contraer menú" : "Expandir menú"} aria-label={expanded ? "Contraer menú" : "Expandir menú"}
+          onClick={onToggle} className="grid size-11 place-items-center rounded-xl border border-white/10 bg-white/5 text-brand hover:bg-white/10">
+          {expanded ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
+        </button>
+      </div>
+      <TooltipProvider delay={150}>
+        <nav id="desktop-navigation" aria-label="Navegación principal" className="model-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pt-3 pb-14">
+          {items.map(({ id, label, icon: Icon }) =>
+            <Tooltip key={id} disabled={expanded}>
+              <TooltipTrigger type="button" aria-label={label} aria-current={id === workspace ? "page" : undefined}
+                onClick={() => select(id)}
+                className="flex h-11 w-full items-center gap-3 rounded-xl border border-transparent px-[11px] text-left text-white/60 hover:bg-white/5 hover:text-white aria-[current=page]:border-brand/25 aria-[current=page]:bg-brand/10 aria-[current=page]:text-brand">
+                <Icon size={19} aria-hidden="true" className="shrink-0" />
+                {expanded && <span className="text-[13px] font-semibold">{label}</span>}
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={12}>{label}</TooltipContent>
+            </Tooltip>
+          )}
+        </nav>
+      </TooltipProvider>
+    </aside>
+    <button ref={triggerRef} type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="studio-navigation" onClick={() => setOpen(true)} className="fixed left-4 top-4 z-40 grid md:hidden h-11 w-11 place-items-center rounded-2xl border border-white/15 bg-[#111111]/95 text-brand shadow-xl backdrop-blur transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
       <Menu size={20} aria-hidden="true" />
     </button>
     {open && <>
       <button type="button" aria-label="Cerrar menú" onClick={() => setOpen(false)} className="fixed inset-0 z-60 bg-black/70 backdrop-blur-[3px]" />
       <aside ref={drawerRef} id="studio-navigation" role="dialog" aria-modal="true" aria-label="Menú principal" className="fixed inset-y-0 left-0 z-70 flex w-[min(340px,calc(100vw-36px))] flex-col overflow-y-auto border-r border-white/10 bg-[#101010] p-5 text-white shadow-[25px_0_80px_rgba(0,0,0,.55)]">
         <div className="mb-8 flex items-start justify-between gap-3 border-b border-white/10 pb-5">
-          <div><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#ff4d4d]">Open-Higgsfield</p><h2 className="mt-2 text-xl font-semibold">Menú</h2></div>
-          <button ref={closeRef} type="button" onClick={() => setOpen(false)} aria-label="Cerrar menú" className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-white/65 transition hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff4d4d]"><X size={18} /></button>
+          <div><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-brand">OpenCreativity</p><h2 className="mt-2 text-xl font-semibold">Menú</h2></div>
+          <button ref={closeRef} type="button" onClick={() => setOpen(false)} aria-label="Cerrar menú" className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-white/65 transition hover:text-white focus-visible:outline-2 focus-visible:outline-brand"><X size={18} /></button>
         </div>
         <nav aria-label="Navegación principal" className="space-y-2">
           {items.map(({ id, label, description, icon: Icon }) => {
             const active = id === workspace;
-            return <button key={id} type="button" onClick={() => select(id)} aria-current={active ? "page" : undefined} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-[#ff4d4d] ${active ? "border-[#ff4d4d]/35 bg-[#ff4d4d]/10 text-[#ff4d4d]" : "border-transparent text-white/75 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}>
+            return <button key={id} type="button" onClick={() => select(id)} aria-current={active ? "page" : undefined} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-brand ${active ? "border-brand/35 bg-brand/10 text-brand" : "border-transparent text-white/75 hover:border-white/10 hover:bg-white/5 hover:text-white"}`}>
               <Icon size={19} className="shrink-0" aria-hidden="true" />
               <span className="min-w-0"><span className="block text-sm font-semibold">{label}</span><span className="mt-0.5 block text-[11px] text-white/45">{description}</span></span>
             </button>;

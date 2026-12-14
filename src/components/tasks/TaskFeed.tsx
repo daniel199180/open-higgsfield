@@ -8,7 +8,8 @@ import { VideoTaskCard } from "@/components/tasks/VideoTaskCard";
 import { ImageTaskCard } from "@/components/tasks/ImageTaskCard";
 import { Lightbox } from "@/components/tasks/Lightbox";
 import { useVideoTasks, revalidateVideoTasks } from "@/hooks/useVideoTasks";
-import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
+import { useImageDeletion } from "./useImageDeletion";
+import { useImageTasks } from "@/hooks/useImageTasks";
 import type { VideoTask, ImageTask } from "@/types";
 
 interface TaskFeedProps {
@@ -28,10 +29,7 @@ export function TaskFeed({ mode, onReuse }: TaskFeedProps) {
     revalidateVideoTasks();
   }, []);
 
-  const handleDeleteImage = useCallback(async (id: string) => {
-    await fetch(`/api/image-tasks/${id}`, { method: "DELETE" });
-    revalidateImageTasks();
-  }, []);
+  const { requestDelete, confirmation } = useImageDeletion();
 
   const openLightbox = useCallback((images: string[], index: number, modelId?: string, prompt?: string, sourceTaskId?: string) => {
     setLightbox({ images, index, modelId, prompt, sourceTaskId });
@@ -94,7 +92,7 @@ export function TaskFeed({ mode, onReuse }: TaskFeedProps) {
               <ImageTaskCard
                 key={task.task_id}
                 task={task}
-                onDelete={handleDeleteImage}
+                onDelete={requestDelete}
                 onReuse={onReuse}
                 onLightbox={openLightbox}
               />
@@ -102,7 +100,7 @@ export function TaskFeed({ mode, onReuse }: TaskFeedProps) {
         </AnimatePresence>
       </div>
 
-      {/* Lightbox */}
+      {confirmation}
       {lightbox && (
         <Lightbox
           images={lightbox.images}

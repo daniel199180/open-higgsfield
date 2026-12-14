@@ -21,7 +21,7 @@ export function ModelFields({ fields, values, onChange, singleOutput }: Props) {
             }
             if (field.type === "checkbox") {
                 return <label key={field.id} className="flex items-center gap-2 text-xs text-white/80">
-                    <input type="checkbox" checked={Boolean(value)} className="size-4 accent-red-500" onChange={e => onChange(field.id, e.target.checked)} />
+                    <input type="checkbox" checked={Boolean(value)} className="size-4 accent-brand" onChange={e => onChange(field.id, e.target.checked)} />
                     {field.label}
                 </label>;
             }

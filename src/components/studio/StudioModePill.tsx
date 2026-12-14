@@ -27,7 +27,7 @@ export function StudioModePill({ mode, onModeChange, disabled = false }: {
     return <PillPopover open={open} onOpenChange={setOpen} width="w-52" trigger={<><Icon className="h-4 w-4" /><span>{active.label}</span><ChevronDown className="h-3.5 w-3.5 text-white/50" /></>}>
         <p className="mb-2 px-1 text-[10px] font-extrabold uppercase tracking-[.08em] text-white/45">Crear</p>
         <div className="space-y-1" role="group" aria-label="Tipo de creación">
-            {options.map(({ id, label, icon: OptionIcon }) => <button key={id} type="button" disabled={disabled} aria-pressed={mode === id} onClick={() => { onModeChange(id); setOpen(false); }} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition disabled:opacity-40 ${mode === id ? "bg-[#ff4d4d]/10 text-[#ff4d4d]" : "text-white/70 hover:bg-white/[.06] hover:text-white"}`}><OptionIcon className="h-4 w-4" /><span className="flex-1">{label}</span>{mode === id && <Check className="h-3.5 w-3.5" />}</button>)}
+            {options.map(({ id, label, icon: OptionIcon }) => <button key={id} type="button" disabled={disabled} aria-pressed={mode === id} onClick={() => { onModeChange(id); setOpen(false); }} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition disabled:opacity-40 ${mode === id ? "bg-brand/10 text-brand" : "text-white/70 hover:bg-white/[.06] hover:text-white"}`}><OptionIcon className="h-4 w-4" /><span className="flex-1">{label}</span>{mode === id && <Check className="h-3.5 w-3.5" />}</button>)}
         </div>
     </PillPopover>;
 }

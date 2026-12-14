@@ -1,5 +1,6 @@
 "use client";
 
+import { hasActiveModelApi } from "@/lib/model-availability";
 import { ModelDialog } from "./ModelDialog";
 import { IMAGE_CAPABILITIES } from "@/models/capabilities/image";
 import { getEditVariant } from "@/models/capabilities/image-helpers";
@@ -25,7 +26,7 @@ interface ImageModelPillProps {
 export function ImageModelPill({ modelId, onModelChange, slotFiles, carouselMode = false }: ImageModelPillProps) {
     const hasFiles = Object.values(slotFiles).some(files => files.length > 0);
     return <ModelDialog media={carouselMode ? "carrusel" : "imagen"} selectedId={modelId} onSelect={onModelChange}
-        models={Object.values(IMAGE_CAPABILITIES).filter(model => !carouselMode || isCarouselModel(model))}
+        models={Object.values(IMAGE_CAPABILITIES).filter(hasActiveModelApi).filter(model => !carouselMode || isCarouselModel(model))}
         hint={carouselMode ? carouselModelHint : undefined}
         incompatible={model => hasFiles && !modelAcceptsImageInput(model.id) ? "No admite imágenes adjuntas" : undefined} />;
 }

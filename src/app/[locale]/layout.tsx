@@ -19,16 +19,16 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-    metadataBase: new URL("https://openhiggs.techbe.me"),
+    metadataBase: new URL(process.env.OPEN_HIGGSFIELD_APP_ORIGIN || "http://localhost:3000"),
     title: {
-        default: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
-        template: "%s | Open-Higgsfield",
+        default: "OpenCreativity",
+        template: "%s | OpenCreativity",
     },
     description: "Estudio de código abierto para generar imágenes y videos con IA usando Freepik, Gemini, Vertex AI y Vercel AI Gateway.",
-    keywords: ["generador de imágenes con IA", "generador de videos con IA", "estudio de código abierto", "Open-Higgsfield", "Gemini", "Veo", "Vertex AI", "Vercel AI Gateway", "Freepik", "Flux", "Kling"],
+    keywords: ["generador de imágenes con IA", "generador de videos con IA", "estudio de código abierto", "OpenCreativity", "Gemini", "Veo", "Vertex AI", "Vercel AI Gateway", "Freepik", "Flux", "Kling"],
     authors: [{ name: "TechBe", url: "https://techbe.me" }],
     creator: "TechBe",
-    applicationName: "Open-Higgsfield",
+    applicationName: "OpenCreativity",
     alternates: {
         canonical: "/es",
         languages: {
@@ -37,19 +37,19 @@ export const metadata: Metadata = {
     },
     openGraph: {
         type: "website",
-        url: "https://openhiggs.techbe.me",
-        siteName: "Open-Higgsfield",
-        title: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
+        url: "/es",
+        siteName: "OpenCreativity",
+        title: "OpenCreativity",
         description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Estudio de imágenes y videos con IA de Open-Higgsfield" }],
+        images: [{ url: "/opencreativity.png", width: 1200, height: 630, alt: "Estudio de imágenes y videos con IA de OpenCreativity" }],
     },
     twitter: {
         card: "summary_large_image",
-        title: "Open-Higgsfield - Alternativa de código abierto a Higgsfield",
+        title: "OpenCreativity",
         description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
-        images: ["/og-image.png"],
+        images: ["/opencreativity.png"],
     },
-    icons: { icon: "/icon.svg" },
+    icons: { icon: "/opencreativity.svg" },
 };
 
 export default async function LocaleLayout({

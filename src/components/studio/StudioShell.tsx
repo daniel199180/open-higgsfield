@@ -24,6 +24,7 @@ const McpServersPanel = lazy(() => import("./McpServersPanel").then(module => ({
 
 export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { initialAuthenticated: boolean; initialAdminConfigured: boolean }) {
   const [mode, setMode] = useState<StudioMode>("image");
+  const [navExpanded, setNavExpanded] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const [workspace, setWorkspace] = useState<"studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps">("studio");
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
@@ -86,6 +87,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      setNavExpanded(window.localStorage.getItem("open-higgsfield:nav-expanded") === "true");
       const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
       if (requestedWorkspace === "chat" || requestedWorkspace === "workflows" || requestedWorkspace === "social" || requestedWorkspace === "editor" || requestedWorkspace === "characters" || requestedWorkspace === "companies" || requestedWorkspace === "prompts" || requestedWorkspace === "apis" || requestedWorkspace === "mcps") setWorkspace(requestedWorkspace);
       const requestedMode = new URLSearchParams(window.location.search).get("mode");
@@ -153,7 +155,11 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
   const viewportWorkspace = workspace === "studio" || workspace === "chat" || workspace === "workflows" || workspace === "social" || workspace === "editor" || workspace === "apis" || workspace === "mcps";
 
   return (
-    <div className={viewportWorkspace ? "relative h-dvh overflow-hidden bg-black" : "relative min-h-dvh bg-black"}>
+    <div className={`relative bg-black md:pl-[var(--studio-nav)] ${navExpanded ? "[--studio-nav:232px]" : "[--studio-nav:68px]"} ${viewportWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
+      <StudioNavigation workspace={workspace} expanded={navExpanded} onToggle={() => {
+        setNavExpanded(!navExpanded);
+        window.localStorage.setItem("open-higgsfield:nav-expanded", String(!navExpanded));
+      }} onSelect={destination => { void selectNavigation(destination); }} />
       <Suspense fallback={<main className="grid h-dvh place-items-center bg-black text-white"><p>Cargando espacio…</p></main>}>
         {workspace === "chat" ? <TextChatStudio /> : workspace === "workflows" ? <WorkflowStudio onBack={() => navigateWorkspace("studio")} registerBeforeLeave={registerWorkflowGuard} /> :
           workspace === "social" ? <SocialStudio onBack={() => navigateWorkspace("studio")} /> :
@@ -166,13 +172,12 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
             <div className="relative h-dvh overflow-hidden">
               {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <div className="flex h-full">
                 <CommandBar mode={mode} onModeChange={changeMode} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 peer-data-[collapsed=true]:pt-16">
                   {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid mode={mode} />}
                 </div>
               </div>}
             </div>}
       </Suspense>
-      <StudioNavigation workspace={workspace} onSelect={(destination) => { void selectNavigation(destination); }} />
       <UsagePanel open={usageOpen} onOpenChange={setUsageOpen} />
     </div>
   );

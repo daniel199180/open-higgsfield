@@ -950,14 +950,15 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     return (
         <aside
             aria-label="Panel de generación"
+            data-collapsed={composerCollapsed}
             className={composerCollapsed
-                ? "absolute right-4 top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start md:right-auto md:left-[4.5rem]"
-                : "absolute inset-y-0 right-0 z-20 flex w-[calc(100%-4rem)] flex-col border-l border-white/10 bg-[#101010] text-white md:relative md:right-auto md:w-[40vw] md:shrink-0 md:border-r md:border-l-0"}
+                ? "peer absolute right-4 top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start md:right-auto md:left-4"
+                : "absolute inset-y-0 right-0 z-20 flex w-[calc(100%-4rem)] flex-col border-l border-white/10 bg-[#101010] text-white md:relative md:right-auto md:w-[40%] md:min-w-[315px] md:shrink-0 md:border-r md:border-l-0"}
         >
             {!composerCollapsed && <button type="button" aria-label="Cerrar panel de generación"
                 onClick={() => setComposerCollapsed(true)}
                 className="absolute inset-y-0 right-full w-16 bg-black/60 backdrop-blur-sm md:hidden" />}
-            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 md:pl-[4.5rem]"}>
+            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 md:px-5"}>
                 {!composerCollapsed && <h2 className="text-sm font-semibold">Panel de generación</h2>}
                 <button
                     type="button"
@@ -965,7 +966,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     aria-expanded={!composerCollapsed}
                     aria-controls="generation-composer"
                     onClick={() => setComposerCollapsed(current => !current)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-[#ff4d4d]"
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-brand"
                 >
                     {composerCollapsed ? <><PanelLeftOpen className="max-md:rotate-180" size={17} />Mostrar chat</> : <PanelLeftClose className="max-md:rotate-180" size={17} />}
                 </button>
@@ -992,9 +993,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 10 }}
-                        className="ml-auto mt-2 w-[min(22rem,calc(100vw-4rem))] max-w-full rounded-xl border border-red-400/20 bg-[#201313] px-4 py-3 text-sm"
+                        className="ml-auto mt-2 w-[min(22rem,calc(100vw-4rem))] max-w-full rounded-xl border border-amber-400/20 bg-[#201b13] px-4 py-3 text-sm"
                     >
-                        <div className="flex items-center gap-2 text-[#ffc4c4]" style={{ borderColor: "rgba(255,128,128,.22)" }}>
+                        <div className="flex items-center gap-2 text-amber-200" style={{ borderColor: "rgba(251,191,36,.22)" }}>
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             <span className="flex-1">{apiErrorDetail ?? (tErrors.has(apiError as never) ? tErrors(apiError as never) : tErrors("ERR_GENERIC"))}</span>
                             <button onClick={() => setApiError(null)} className="font-bold hover:opacity-70">×</button>
@@ -1004,13 +1005,13 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             </AnimatePresence>
 
             {pendingGeneration && (
-                <div className="mt-2 flex max-w-full items-center gap-3 rounded-2xl border border-[#ff4d4d]/25 bg-[#111111] px-4 py-3 text-white shadow-xl">
-                    <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin text-[#ff4d4d]" />
+                <div className="mt-2 flex max-w-full items-center gap-3 rounded-2xl border border-brand/25 bg-[#111111] px-4 py-3 text-white shadow-xl">
+                    <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin text-brand" />
                     <div className="min-w-0 flex-1" role="status" aria-live="polite">
                         <p className="text-sm font-semibold">{tCommand("generationPending", { model: pendingGeneration.model })}</p>
                         <p className="mt-1 text-xs text-white/65">{pendingGeneration.progress || tCommand("generationWait")}</p>
                     </div>
-                    <span className="shrink-0 text-xs tabular-nums text-[#ff4d4d]" aria-label={tCommand("generationElapsed", { seconds: elapsedSeconds })}>{elapsedSeconds}s</span>
+                    <span className="shrink-0 text-xs tabular-nums text-brand" aria-label={tCommand("generationElapsed", { seconds: elapsedSeconds })}>{elapsedSeconds}s</span>
                 </div>
             )}
 
@@ -1113,7 +1114,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                 {isDragOverlayVisible && hasDropTargets ? (
                                     <div
                                         className="rounded-[14px] border border-dashed p-2.5"
-                                        style={{ borderColor: "rgba(255,77,77,.44)", background: "rgba(255,77,77,.06)" }}
+                                        style={{ borderColor: "rgba(16,204,242,.44)", background: "rgba(16,204,242,.06)" }}
                                         onDragOver={(e) => {
                                             e.preventDefault();
                                             e.stopPropagation();
@@ -1128,7 +1129,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                     >
                                         {dropTargets.length === 1 ? (
                                             <div className="px-2 py-3 text-center">
-                                                <p className="text-[11px] font-bold uppercase tracking-[.08em]" style={{ color: "rgba(255,77,77,.92)" }}>
+                                                <p className="text-[11px] font-bold uppercase tracking-[.08em]" style={{ color: "rgba(16,204,242,.92)" }}>
                                                     {tCommand("dropSingleTitle", { field: dropTargets[0].label })}
                                                 </p>
                                                 <p className="mt-1 text-[12px]" style={{ color: "rgba(244,247,251,.72)" }}>
@@ -1142,8 +1143,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                                         key={target.id}
                                                         className="rounded-[10px] border px-2.5 py-2 transition-colors"
                                                         style={{
-                                                            borderColor: activeDropTargetId === target.id ? "rgba(255,77,77,.64)" : "rgba(255,255,255,.16)",
-                                                            background: activeDropTargetId === target.id ? "rgba(255,77,77,.14)" : "rgba(255,255,255,.04)",
+                                                            borderColor: activeDropTargetId === target.id ? "rgba(16,204,242,.64)" : "rgba(255,255,255,.16)",
+                                                            background: activeDropTargetId === target.id ? "rgba(16,204,242,.14)" : "rgba(255,255,255,.04)",
                                                         }}
                                                         onDragEnter={(e) => {
                                                             e.preventDefault();
@@ -1200,7 +1201,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                         <p className="mt-1 text-[11px] text-white/40">Puedes enviar un prompt específico para cada imagen. Si lo dejas vacío, se genera automáticamente desde la idea general.</p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
-                                        <span className="text-[11px] tabular-nums text-[#ff7777]">{carouselSlidePrompts.filter(promptText => promptText.trim()).length}/{carouselSlideCount}</span>
+                                        <span className="text-[11px] tabular-nums text-brand">{carouselSlidePrompts.filter(promptText => promptText.trim()).length}/{carouselSlideCount}</span>
                                         <button
                                             type="button"
                                             aria-label={openCarouselPromptIndex === null ? "Mostrar prompts de las páginas" : "Ocultar prompts de las páginas"}
@@ -1325,7 +1326,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 </button> : <button key="generate" type="submit" form="generation-composer"
                     disabled={isGenerating || creatingChat || !!referenceError || !hasSelectedActiveApi}
                     title={hasSelectedActiveApi ? undefined : "Conecta una API para elegir un modelo"}
-                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#d32f2f] to-[#b71c1c] px-2 py-2 font-bold text-white transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-75 disabled:active:scale-100">
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand px-2 py-2 font-bold text-[#06151c] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-75 disabled:active:scale-100">
                     {isGenerating && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
                     {isGenerating ? tCommon("generating") : mode === "carousel" ? `Generar ${carouselSlideCount} imágenes` : tCommon("generate")}
                 </button>}
@@ -1336,7 +1337,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 </button>
                 <button type="button" title="Historial de chats" aria-label="Historial de chats" aria-pressed={historyOpen}
                     disabled={isGenerating || creatingChat} onClick={() => setChatView(historyOpen ? "compose" : "chats")}
-                    className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 aria-pressed:border-[#ff6868]/50 aria-pressed:text-[#ff6868]">
+                    className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 disabled:opacity-50 aria-pressed:border-brand/50 aria-pressed:text-brand">
                     <History size={20} />
                 </button>
             </div>}

@@ -70,8 +70,8 @@ export function BrandMentionTextarea({ id, value, onChange, options, disabled, m
         }} onBlur={() => window.setTimeout(() => setMention(null), 120)} aria-autocomplete="list" aria-controls={mention && filtered.length ? `${id}-mentions` : undefined} />
         {mention && filtered.length > 0 && <div id={`${id}-mentions`} role="listbox" aria-label="Menciones disponibles" className="absolute inset-x-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-white/15 bg-[#181818] p-2 shadow-2xl shadow-black/50">
             <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[.14em] text-white/35">Insertar mención</p>
-            {filtered.map((option, index) => <button key={`${option.kind}-${option.token}`} type="button" role="option" aria-selected={selected === index} onMouseDown={event => event.preventDefault()} onClick={() => insert(option)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${selected === index ? "bg-[#c62828]/20 text-white" : "text-white/70 hover:bg-white/[.06]"}`}>
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[.07] text-[#ff6b6b]">{kindIcon(option.kind)}</span>
+            {filtered.map((option, index) => <button key={`${option.kind}-${option.token}`} type="button" role="option" aria-selected={selected === index} onMouseDown={event => event.preventDefault()} onClick={() => insert(option)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${selected === index ? "bg-primary/20 text-white" : "text-white/70 hover:bg-white/[.06]"}`}>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[.07] text-brand">{kindIcon(option.kind)}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">@{option.token}</span><span className="block truncate text-[10px] text-white/40">{kindLabels[option.kind]} · {option.label} · {option.detail}</span></span>
                 <AtSign size={13} className="shrink-0 text-white/25" />
             </button>)}

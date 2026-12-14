@@ -1,11 +1,14 @@
 "use client";
 
+import { ModelDialog, namedModels } from "@/components/command-bar/ModelDialog";
+
 /* eslint-disable @next/next/no-img-element -- authenticated local preview */
 
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Download, Eraser, Loader2, WandSparkles } from "lucide-react";
 import { IMAGE_CAPABILITIES_LIST, type ImageModelCapability } from "@/models/capabilities/image";
 import { imageOutputRatios } from "@/models/capabilities/image-helpers";
+import { hasActiveModelApi } from "@/lib/model-availability";
 import { revalidateImageTasks } from "@/hooks/useImageTasks";
 
 interface ImageResizePanelProps {
@@ -82,7 +85,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
   }
 
   const compatibleModels = IMAGE_CAPABILITIES_LIST.filter((model) =>
-    model.media_slots.some((slot) => slot.kind === "image")
+    hasActiveModelApi(model) && model.media_slots.some((slot) => slot.kind === "image") && supportedFormats(model).length > 0
   );
   const [modelId, setModelId] = useState(() =>
     compatibleModels.some((model) => model.id === sourceModelId) ? sourceModelId! : compatibleModels[0]?.id ?? ""
@@ -93,7 +96,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
   const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const model = compatibleModels.find((item) => item.id === modelId);
+  const model = compatibleModels.find((item) => item.id === modelId) ?? (!modelId ? compatibleModels[0] : undefined);
   const modelFormats = model ? supportedFormats(model) : [];
   const remaining = formats.filter((format) => !submitted[format]);
   const sourceModelName = IMAGE_CAPABILITIES_LIST.find((item) => item.id === sourceModelId)?.label ?? sourceModelId ?? "No disponible";
@@ -182,36 +185,29 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
       </section>
 
       <section className="border-t border-white/10 pt-4">
-        <div className="flex items-center gap-2 text-[#ff4d4d]"><Eraser className="h-4 w-4" /><h2 className="text-base font-bold">Quitar fondo</h2></div>
+        <div className="flex items-center gap-2 text-brand"><Eraser className="h-4 w-4" /><h2 className="text-base font-bold">Quitar fondo</h2></div>
         <p className="mt-2 text-xs leading-relaxed text-white/55">Crea una nueva imagen PNG transparente con GPT Image de OpenRouter. La original se conserva; esta edición puede tener costo y conviene revisar los detalles del resultado.</p>
         {backgroundModels.length > 0 ? <>
           <label htmlFor="background-model" className="mt-4 block text-xs font-semibold text-white/75">Modelo de OpenRouter</label>
-          <select id="background-model" value={backgroundModelId} disabled={backgroundBusy} onChange={(event) => setBackgroundModelId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] px-3 py-3 text-sm text-white outline-none focus:border-[#ff4d4d] disabled:opacity-50">
-            {backgroundModels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-          <button type="button" disabled={backgroundBusy} onClick={() => void removeBackground()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+          <ModelDialog id="background-model" media="imagen" label="Modelo para quitar fondo" className="mt-2 h-11 w-full"
+            models={namedModels(backgroundModels, "openrouter")} selectedId={backgroundModelId} disabled={backgroundBusy}
+            onSelect={setBackgroundModelId} hint="Modelos compatibles con la eliminación de fondos." />
+          <button type="button" disabled={backgroundBusy} onClick={() => void removeBackground()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
             {backgroundBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eraser className="h-4 w-4" />}{backgroundBusy ? "Quitando fondo…" : "Quitar fondo con GPT"}
           </button>
         </> : <p className="mt-3 text-xs leading-relaxed text-white/50">{backgroundMessage || "Buscando modelos GPT compatibles…"}</p>}
-        {backgroundError && <p role="alert" className="mt-3 text-xs leading-relaxed text-red-300">{backgroundError}</p>}
+        {backgroundError && <p role="alert" className="mt-3 text-xs leading-relaxed text-amber-300">{backgroundError}</p>}
         {backgroundResult && <div className="mt-4 overflow-hidden rounded-xl border border-white/15"><div className="grid min-h-44 place-items-center bg-[linear-gradient(45deg,#242424_25%,transparent_25%,transparent_75%,#242424_75%),linear-gradient(45deg,#242424_25%,transparent_25%,transparent_75%,#242424_75%)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] p-3"><img src={backgroundResult} alt="Imagen con fondo transparente" className="max-h-52 object-contain" /></div><a href={backgroundResult} download="imagen-sin-fondo.png" className="flex items-center justify-center gap-2 border-t border-white/15 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5"><Download className="h-3.5 w-3.5" />Descargar PNG</a></div>}
       </section>
 
       <section className="border-t border-white/10 pt-4">
-        <div className="flex items-center gap-2 text-[#ff4d4d]"><WandSparkles className="h-4 w-4" /><h2 className="text-base font-bold">Adaptar a otros formatos</h2></div>
+        <div className="flex items-center gap-2 text-brand"><WandSparkles className="h-4 w-4" /><h2 className="text-base font-bold">Adaptar a otros formatos</h2></div>
         <p className="mt-2 text-xs leading-relaxed text-white/55">La imagen abierta será la referencia. Se creará una imagen nueva por cada formato; cada una puede tener coste en la API elegida.</p>
 
         <label htmlFor="resize-model" className="mt-4 block text-xs font-semibold text-white/75">Modelo para adaptar</label>
-        <select
-          id="resize-model"
-          value={modelId}
-          disabled={busy || !compatibleModels.length}
-          onChange={(event) => changeModel(event.target.value)}
-          className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] px-3 py-3 text-sm text-white outline-none focus:border-[#ff4d4d] disabled:opacity-50"
-        >
-          {compatibleModels.length === 0 && <option value="">No hay modelos compatibles</option>}
-          {compatibleModels.map((item) => <option key={item.id} value={item.id}>{item.group} · {item.label}</option>)}
-        </select>
+        <ModelDialog id="resize-model" media="imagen" label="Modelo para adaptar" className="mt-2 h-11 w-full"
+          models={compatibleModels} selectedId={model?.id ?? ""} onSelect={changeModel} disabled={busy}
+          placeholder="Sin modelos compatibles" hint="Modelos que admiten una imagen de referencia para adaptar el formato." />
         <p className="mt-2 text-[11px] text-white/45">Solo aparecen modelos que admiten una imagen de referencia y proporciones definidas.</p>
         {model && !["openrouter", "google-ai-studio", "google-vertex"].includes(model.provider ?? "freepik") && <p className="mt-2 text-[11px] leading-relaxed text-white/45">Si este modelo exige una URL, la referencia se enviará mediante un enlace temporal protegido del servidor.</p>}
 
@@ -226,7 +222,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
               aria-pressed={selected}
               disabled={busy}
               onClick={() => toggleFormat(format)}
-              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm transition-colors disabled:opacity-50 ${selected ? "border-[#ff4d4d] bg-[#ff4d4d]/10 text-[#ff4d4d]" : "border-white/15 bg-white/[.03] text-white/75 hover:border-white/35"}`}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm transition-colors disabled:opacity-50 ${selected ? "border-brand bg-brand/10 text-brand" : "border-white/15 bg-white/[.03] text-white/75 hover:border-white/35"}`}
             >
               {selected && <Check className="h-3.5 w-3.5" />}<FormatIcon ratio={format} />{label}
             </button>;
@@ -237,13 +233,13 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
           type="button"
           disabled={busy || remaining.length === 0 || !model}
           onClick={() => void resize()}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c62828] px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {busy ? "Enviando formatos…" : remaining.length ? `Generar ${remaining.length} ${remaining.length === 1 ? "formato" : "formatos"}` : formats.length ? "Formatos enviados" : "Elige formatos"}
         </button>
-        {progress && <p role="status" className="mt-3 text-xs text-[#ff4d4d]">{progress}</p>}
-        {error && <p role="alert" className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-red-300"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{error}</p>}
+        {progress && <p role="status" className="mt-3 text-xs text-brand">{progress}</p>}
+        {error && <p role="alert" className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-amber-300"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{error}</p>}
       </section>
     </div>
   );

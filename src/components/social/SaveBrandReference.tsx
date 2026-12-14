@@ -85,6 +85,6 @@ export function SaveBrandReference({ taskId, index, initialBrandId }: { taskId: 
             </fieldset>
         </form> : <p className="text-xs text-white/70">Primero crea una marca en Sistemas de diseño.</p>)}
         {saved && <p role="status" className="text-xs text-emerald-300">{saved}</p>}
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
     </div>;
 }

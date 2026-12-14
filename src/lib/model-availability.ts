@@ -1,6 +1,8 @@
 import type { ModelCapabilities } from "@/models/capabilities/types";
 
-const providerNames: Record<NonNullable<ModelCapabilities["provider"]>, string> = {
+const providerNames: Record<string, string> = {
+    deepseek: "DeepSeek",
+    elevenlabs: "ElevenLabs",
     freepik: "Freepik",
     "google-ai-studio": "Google AI Studio",
     "google-vertex": "Google Vertex",
@@ -18,6 +20,6 @@ export function hasActiveModelApi(model: Pick<ModelCapabilities, "provider" | "p
     return Boolean(model?.provider && model.provider_connection_id);
 }
 
-export function modelProviderName(model: Pick<ModelCapabilities, "provider">): string {
-    return model.provider ? providerNames[model.provider] : "Sin proveedor";
+export function modelProviderName(model: { provider?: string }): string {
+    return model.provider ? providerNames[model.provider] ?? model.provider : "Sin proveedor";
 }

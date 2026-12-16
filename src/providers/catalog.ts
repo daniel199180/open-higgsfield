@@ -3,6 +3,8 @@ import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
 import type { CustomFieldCapability, ModelCapabilities } from "@/models/capabilities/types";
 import { expandApiMarketConnections, getConnectionForProvider, getStoredConnections, type ProviderConnection } from "@/lib/connection-store";
 import { listApiMarketTools } from "@/providers/api-market-client";
+import { OPENAI_EDIT_MODELS, OPENAI_IMAGE_SIZES } from "@/lib/openai-edit-models";
+import { openAIModelIds } from "./openai-models";
 import { providerFetch } from "./secure-fetch";
 import { isCarouselProviderModel } from "@/social/carousel-models";
 import type { ProviderId } from "./types";
@@ -435,7 +437,29 @@ async function openUncensoredCatalog(connection: ProviderConnection, mediaType: 
     }).filter((model): model is ModelCapabilities => Boolean(model));
 }
 
-async function providerConnections(provider: "openrouter" | "higgsfield" | "api-market" | "apimart" | "openuncensored"): Promise<ProviderConnection[]> {
+async function openAICatalog(connection: ProviderConnection): Promise<ModelCapabilities[]> {
+    if (!connection.credentials.apiKey) return [];
+    return openAIImageCapabilities(connection, await openAIModelIds(connection.credentials.apiKey));
+}
+
+export function openAIImageCapabilities(connection: ProviderConnection, ids: string[]): ModelCapabilities[] {
+    const available = new Set(ids);
+    return OPENAI_EDIT_MODELS.filter(model => available.has(model.id)).map(model => baseCapability({
+        id: runtimeId("openai", "image", connection.id, model.id),
+        label: model.label + " · " + connection.name,
+        group: "OpenAI Images", family: "OpenAI", variant: model.id, category: "Generate / Edit",
+        provider: "openai", provider_model_id: model.id, provider_connection_id: connection.id,
+        provider_mode: "native-image",
+        aspect_ratio: {
+            options: Object.keys(OPENAI_IMAGE_SIZES).filter(ratio => ratio !== "auto").map(ratio => [ratio, ratio]),
+            default: ["1:1", "1:1"],
+        },
+        media_slots: [{ id: "reference_images", label: "Imágenes de referencia", kind: "image", multiple: true, maxItems: 16 }],
+        custom_fields: [{ id: "quality", type: "select", label: "Calidad", options: ["low", "medium", "high"], default: "medium" }],
+    }));
+}
+
+async function providerConnections(provider: "openai" | "openrouter" | "higgsfield" | "api-market" | "apimart" | "openuncensored"): Promise<ProviderConnection[]> {
     const stored = await getStoredConnections(provider);
     const env = await getConnectionForProvider(provider);
     if (env && !stored.some((connection) => connection.id === env.id)) stored.push(env);
@@ -445,21 +469,23 @@ async function providerConnections(provider: "openrouter" | "higgsfield" | "api-
 
 export async function getDynamicCatalog(mediaType: MediaType, providerFilter?: ProviderId): Promise<ModelCapabilities[]> {
     const result: ModelCapabilities[] = [];
-    const [openrouterConnections, higgsfieldConnections, marketConnections, apimartConnections, openUncensoredConnections] = await Promise.all([
+    const [openrouterConnections, higgsfieldConnections, marketConnections, apimartConnections, openUncensoredConnections, openAIConnections] = await Promise.all([
         providerFilter && providerFilter !== "openrouter" ? Promise.resolve([]) : providerConnections("openrouter"),
         providerFilter && providerFilter !== "higgsfield" ? Promise.resolve([]) : providerConnections("higgsfield"),
         providerFilter && providerFilter !== "api-market" ? Promise.resolve([]) : providerConnections("api-market"),
         providerFilter && providerFilter !== "apimart" ? Promise.resolve([]) : providerConnections("apimart"),
         providerFilter && providerFilter !== "openuncensored" ? Promise.resolve([]) : providerConnections("openuncensored"),
+        mediaType !== "image" || (providerFilter && providerFilter !== "openai") ? Promise.resolve([]) : providerConnections("openai"),
     ]);
-    const [openrouter, higgsfield, apiMarket, apimart, openuncensored] = await Promise.all([
+    const [openrouter, higgsfield, apiMarket, apimart, openuncensored, openai] = await Promise.all([
         Promise.all(openrouterConnections.map((connection) => cachedCatalog(connection, mediaType, () => openRouterModels(connection, mediaType)))),
         Promise.resolve(higgsfieldConnections.map((connection) => higgsfieldCatalog(connection, mediaType))),
         Promise.all(marketConnections.map((connection) => cachedCatalog(connection, mediaType, () => apiMarketCatalog(connection, mediaType)))),
         Promise.all(apimartConnections.map((connection) => cachedCatalog(connection, mediaType, () => apimartCatalog(connection, mediaType)))),
         Promise.all(openUncensoredConnections.map((connection) => cachedCatalog(connection, mediaType, () => openUncensoredCatalog(connection, mediaType)))),
+        Promise.all(openAIConnections.map(connection => cachedCatalog(connection, mediaType, () => openAICatalog(connection)))),
     ]);
-    result.push(...openrouter.flat(), ...higgsfield.flat(), ...apiMarket.flat(), ...apimart.flat(), ...openuncensored.flat());
+    result.push(...openrouter.flat(), ...higgsfield.flat(), ...apiMarket.flat(), ...apimart.flat(), ...openuncensored.flat(), ...openai.flat());
     return result;
 }
 
@@ -472,13 +498,13 @@ export async function getCatalog(mediaType: MediaType): Promise<ModelCapabilitie
 export async function findCapability(mediaType: MediaType, modelId: string): Promise<ModelCapabilities | undefined> {
     const staticModel = staticCapability(mediaType, modelId);
     if (staticModel) return staticModel;
-    const provider = /^(openrouter|higgsfield|api-market|apimart|openuncensored):/.exec(modelId)?.[1] as ProviderId | undefined;
+    const provider = /^(openai|openrouter|higgsfield|api-market|apimart|openuncensored):/.exec(modelId)?.[1] as ProviderId | undefined;
     if (!provider) return undefined;
     return (await getDynamicCatalog(mediaType, provider)).find((model) => model.id === modelId);
 }
 
 export function isRuntimeModel(modelId: string): boolean {
-    return /^(openrouter|higgsfield|api-market|apimart|openuncensored):(image|video):/.test(modelId);
+    return /^(openai|openrouter|higgsfield|api-market|apimart|openuncensored):(image|video):/.test(modelId);
 }
 
 export function runtimeProviderModelId(modelId: string): string | undefined {

@@ -9,6 +9,16 @@ import type { ChatMessage, ChatSession, TextModel, WebSource } from "@/chat/type
 
 type ChatSkillOption = { id: string; label: string; description: string };
 const ERROR_MESSAGES: Record<string, string> = {
+    ERR_OPENAI_API_KEY_NOT_CONFIGURED: "Conecta OpenAI desde APIs para usar este modelo.",
+    ERR_OPENAI_KEY_REJECTED: "Revisa la clave y los permisos de OpenAI en APIs.",
+    ERR_OPENAI_MODEL_UNAVAILABLE: "Este modelo de OpenAI ya no está disponible.",
+    ERR_OPENAI_CREDITS: "Revisa el saldo de tu cuenta de OpenAI.",
+    ERR_OPENAI_RATE_LIMIT: "OpenAI alcanzó un límite de uso. Revisa la cuota y el saldo.",
+    ERR_OPENAI_TIMEOUT: "OpenAI tardó demasiado en responder.",
+    ERR_OPENAI_NETWORK: "No se pudo conectar con OpenAI.",
+    ERR_OPENAI_REQUEST_FAILED: "OpenAI no pudo completar la respuesta.",
+    ERR_OPENAI_INVALID_RESPONSE: "OpenAI no devolvió texto.",
+    ERR_OPENAI_PARAMETERS: "OpenAI rechazó los parámetros del modelo.",
     ERR_OPENROUTER_API_KEY_NOT_CONFIGURED: "Conecta OpenRouter desde APIs para usar el chat.", ERR_OPENROUTER_AUTH: "OpenRouter rechazó la clave. Revísala en APIs.", ERR_OPENROUTER_CREDITS: "OpenRouter informó saldo insuficiente o un límite de gasto.", ERR_OPENROUTER_MODEL_UNAVAILABLE: "El modelo ya no está disponible en OpenRouter.", ERR_OPENROUTER_RATE_LIMIT: "OpenRouter alcanzó el límite de solicitudes. Espera un momento.", ERR_OPENROUTER_TIMEOUT: "OpenRouter tardó demasiado en responder.", ERR_OPENROUTER_NETWORK: "No se pudo conectar con OpenRouter.", ERR_OPENROUTER_PROVIDER_UNAVAILABLE: "El proveedor del modelo no está disponible.", ERR_OPENROUTER_INVALID_RESPONSE: "El modelo devolvió una respuesta no válida.",
     ERR_APIMART_API_KEY_NOT_CONFIGURED: "Conecta APIMart desde APIs para usar este modelo.", ERR_APIMART_KEY_REJECTED: "APIMart rechazó la clave. Revísala en APIs.", ERR_APIMART_CREDITS: "APIMart informó saldo insuficiente o un límite de cuenta.", ERR_APIMART_RATE_LIMIT: "APIMart alcanzó el límite de solicitudes. Espera un momento.", ERR_APIMART_TIMEOUT: "APIMart tardó demasiado en responder.", ERR_APIMART_REQUEST_FAILED: "APIMart no pudo completar la respuesta.", ERR_APIMART_PARAMETERS: "APIMart rechazó los parámetros del modelo.",
     ERR_DEEPSEEK_API_KEY_NOT_CONFIGURED: "Conecta DeepSeek desde APIs para usar el chat y la búsqueda web.", ERR_DEEPSEEK_KEY_REJECTED: "DeepSeek rechazó la clave. Revísala en APIs.", ERR_DEEPSEEK_CREDITS: "DeepSeek informó saldo insuficiente.", ERR_DEEPSEEK_RATE_LIMIT: "DeepSeek alcanzó el límite de solicitudes.", ERR_DEEPSEEK_TIMEOUT: "DeepSeek tardó demasiado en responder.", ERR_DEEPSEEK_NETWORK: "No se pudo conectar con DeepSeek.", ERR_DEEPSEEK_REQUEST_FAILED: "DeepSeek no pudo completar la respuesta.", ERR_DEEPSEEK_PARAMETERS: "DeepSeek rechazó los parámetros del modelo.", ERR_DEEPSEEK_MODEL_UNAVAILABLE: "El modelo ya no está disponible en DeepSeek.", ERR_CHAT_ATTACHMENT_UNSUPPORTED: "Ese tipo de archivo no está soportado. Usa TXT, MD, CSV, JSON o LOG.", ERR_CHAT_ATTACHMENT_TOO_LARGE: "Los adjuntos superan el límite de tamaño permitido.",

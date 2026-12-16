@@ -77,8 +77,8 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
   const loadCatalog = useCallback(async () => {
     const requestId = ++catalogRequest.current;
     const collected = new Map<string, import("@/models/capabilities/types").ModelCapabilities[]>();
-    const providers = ["openrouter", "higgsfield", "api-market", "apimart", "openuncensored"];
-    await Promise.all(providers.flatMap(provider => ["image", "video"].map(async mediaType => {
+    const providers = ["openrouter", "openai", "higgsfield", "api-market", "apimart", "openuncensored"];
+    await Promise.all(providers.flatMap(provider => (provider === "openai" ? ["image"] : ["image", "video"]).map(async mediaType => {
       try {
         const response = await fetch(`/api/catalog?mediaType=${mediaType}&provider=${provider}`, { cache: "no-store" });
         if (!response.ok) return;

@@ -55,6 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
             .map((message) => ({ role: message.role, content: message.content }));
         const completion = await streamTextCompletion(input.modelId, history, { webSearch: input.webSearch, reasoning: input.reasoning, skillPrompt: [chatIdentity, getChatSkill(input.skillId).prompt].join("\n"), attachmentsContext: attachmentContext || undefined });
         const upstream = completion.response;
+        const provider = input.modelId.startsWith("openai:") ? "OPENAI" : "OPENROUTER";
         const reader = upstream.body!.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -91,10 +92,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
                         const message = await appendChatMessage({ sessionId, role: "assistant", content: assistant, modelId: input.modelId, sources: completion.sources });
                         controller.enqueue(event({ type: "done", message }));
                     } else {
-                        controller.enqueue(event({ type: "error", error: "ERR_OPENROUTER_INVALID_RESPONSE" }));
+                        controller.enqueue(event({ type: "error", error: `ERR_${provider}_INVALID_RESPONSE` }));
                     }
                 } catch (error) {
-                    controller.enqueue(event({ type: "error", error: publicErrorMessage(error, "ERR_OPENROUTER_NETWORK") }));
+                    controller.enqueue(event({ type: "error", error: publicErrorMessage(error, `ERR_${provider}_NETWORK`) }));
                 } finally {
                     closed = true;
                     controller.close();

@@ -7,6 +7,7 @@ import type { ImageModelCapability } from "@/models/capabilities/image";
  * image-input field.
  */
 export function isCarouselProviderModel(provider: ImageModelCapability["provider"], providerModelId?: string, label?: string): boolean {
+    if (provider === "openai") return providerModelId?.startsWith("gpt-image-") ?? false;
     if (provider !== "openrouter" && provider !== "apimart") return false;
     const identity = `${providerModelId ?? ""} ${label ?? ""}`.toLocaleLowerCase();
     const isGptImage = /(?:^|[\s/_-])gpt[\s/_-]?image(?:[\s/_-]?\d|\b)|openai[\s/_-]+gpt[\s/_-]?image/.test(identity);
@@ -25,4 +26,4 @@ export function isCarouselModel(model: ImageModelCapability | undefined): model 
     return isCarouselProviderModel(model.provider, model.provider_model_id, model.label);
 }
 
-export const carouselModelHint = "GPT Image y Nano Banana de OpenRouter, o modelos de imagen compatibles de APIMart. Cada página se genera por separado.";
+export const carouselModelHint = "GPT Image de OpenAI, GPT Image y Nano Banana de OpenRouter, o modelos de imagen compatibles de APIMart. Cada página se genera por separado.";

@@ -5,7 +5,7 @@ import { getConnectionForProvider, type ProviderConnection } from "@/lib/connect
 import { generationEndpoint } from "@/lib/generation-request";
 import { submitGeneration } from "@/lib/generation-service";
 import { editGuideForOpenRouter, ImageEditInputError, maskForImageEdit, normalizeImageEditInput, parseImageEditComments, persistImageEditSource, taskImageForEdit } from "@/lib/image-edit-source";
-import { OPENAI_EDIT_MODELS } from "@/lib/openai-edit-models";
+import { OPENAI_IMAGE_SIZES } from "@/lib/openai-edit-models";
 import { closestEditRatio, NANO_BANANA_3, supportsOpenRouterEditOptions, supportedOpenRouterEditRatios } from "@/lib/openrouter-edit-models";
 import { OUTPAINT_RATIOS, planOutpaint, type OutpaintPadding, type OutpaintRatio } from "@/lib/image-outpaint";
 import { finishOutpaint, makeOutpaintGuide } from "@/lib/image-outpaint-server";
@@ -14,7 +14,7 @@ import { publicErrorMessage } from "@/lib/public-error";
 import { getTask, saveTasks } from "@/lib/task-store";
 import { saveDownload } from "@/lib/upload";
 import type { ModelCapabilities } from "@/models/capabilities/types";
-import { getCatalog } from "@/providers/catalog";
+import { getCatalog, openAIImageCapabilities } from "@/providers/catalog";
 import { providerFetch } from "@/providers/secure-fetch";
 import { providerImageReference } from "@/lib/image-reference";
 import { MAX_EDITOR_MODEL_ID_LENGTH } from "@/lib/image-edit-validation";
@@ -39,39 +39,6 @@ type EditorModel = {
     supportsMask: boolean;
 };
 
-function runtimeEditorId(provider: "openai", connectionId: string, modelId: string): string {
-    return `${provider}:image:${encodeURIComponent(connectionId)}:${encodeURIComponent(modelId)}`;
-}
-
-function openAiCapabilities(connection: ProviderConnection): ModelCapabilities[] {
-    return OPENAI_EDIT_MODELS.map((model, index) => ({
-        id: runtimeEditorId("openai", connection.id, model.id),
-        label: model.label,
-        family: "OpenAI Images",
-        variant: model.id,
-        group: "OpenAI",
-        category: "Edit",
-        provider: "openai",
-        provider_model_id: model.id,
-        provider_connection_id: connection.id,
-        provider_mode: "native-image",
-        prompt_required: true,
-        duration: false,
-        aspect_ratio: { options: [["Auto", "auto"], ["Cuadrado", "1:1"], ["Horizontal", "3:2"], ["Vertical", "2:3"]], default: ["Auto", "auto"] },
-        size: { options: [["Automático", "auto"], ["1024 × 1024", "1024x1024"], ["1536 × 1024", "1536x1024"], ["1024 × 1536", "1024x1536"]], default: ["Automático", "auto"] },
-        resolution_variant: false,
-        negative_prompt: false,
-        cfg_scale: false,
-        style: false,
-        shot_type: false,
-        prompt_expansion: false,
-        elements: false,
-        media_slots: [{ id: "source", label: "Imagen original", kind: "image", required: true }, { id: "reference", label: "Referencia", kind: "image", multiple: true }],
-        custom_fields: [{ id: "quality", label: "Calidad", type: "select", options: [...qualities], default: "high" }],
-        sort_key: 8000 - index,
-    }));
-}
-
 function isEditorCapability(capability: ModelCapabilities): capability is ModelCapabilities & { provider: EditorProvider; provider_model_id: string; provider_connection_id: string } {
     return !!capability.provider && EDITOR_PROVIDERS.includes(capability.provider as EditorProvider)
         && capability.provider_mode !== "video"
@@ -89,11 +56,11 @@ function editorModel(capability: ModelCapabilities): EditorModel {
     const providerLabel = provider === "api-market" ? "API.market" : provider === "apimart" ? "APIMart" : provider === "higgsfield" ? "Higgsfield" : provider === "openai" ? "OpenAI" : provider === "google-ai-studio" ? "Google AI Studio" : provider === "google-vertex" ? "Google Vertex" : provider === "vercel-ai-gateway" ? "Vercel AI Gateway" : "OpenRouter";
     return {
         id: capability.id,
-        label: `${providerLabel} · ${capability.label}`,
+        label: provider === "openai" && capability.label.endsWith(" · OpenAI") ? capability.label : `${providerLabel} · ${capability.label}`,
         provider,
         providerModelId: capability.provider_model_id,
         connectionId: capability.provider_connection_id,
-        aspectRatios,
+        aspectRatios: provider === "openai" ? [...ratios] : aspectRatios,
         resolutions: provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3
             ? capability.custom_fields.find(field => field.id === "resolution")?.options ?? [] : [],
         supportsExpand: provider === "openrouter",
@@ -109,7 +76,9 @@ async function getEditorCapabilities(): Promise<ModelCapabilities[]> {
     ]);
     const connectionByProvider = new Map(providers.map((provider, index) => [provider, connections[index] as ProviderConnection | undefined]));
     const openAiConnection = connectionByProvider.get("openai");
-    const openAi = openAiConnection?.credentials.apiKey ? openAiCapabilities(openAiConnection) : [];
+    // Preserve the original editor for keys with edit access but no /models permission.
+    const openAi = openAiConnection?.credentials.apiKey && !catalog.some(item => item.provider === "openai" && item.provider_connection_id === openAiConnection.id)
+        ? openAIImageCapabilities(openAiConnection, ["gpt-image-2.5-sunburst", "gpt-image-2.5-flare"]) : [];
     const envConnectionId: Partial<Record<EditorProvider, string>> = {
         "google-ai-studio": process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY ? "env:google-ai-studio" : undefined,
         "google-vertex": process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT ? "env:google-vertex" : undefined,
@@ -271,7 +240,7 @@ async function editImage(req: NextRequest) {
             ...(reference ? { reference: await asReference(reference.png) } : {}),
             ...(provider === "openai" && mask ? { mask: await asReference(mask) } : {}),
         };
-        const openAiSize = { auto: "auto", "1:1": "1024x1024", "3:2": "1536x1024", "2:3": "1024x1536" }[effectiveAspectRatio] ?? "auto";
+        const openAiSize = OPENAI_IMAGE_SIZES[effectiveAspectRatio] ?? "auto";
         const taskId = await submitGeneration({
             companyId: sourceTaskId ? getTask(sourceTaskId)?.company_id : undefined,
             mediaType: "image", modelId, capabilities: capability,

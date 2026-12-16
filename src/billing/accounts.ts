@@ -6,7 +6,7 @@ import type { AccountUsage } from "./types";
 
 export async function billingConnections() {
     const stored = await getStoredConnections();
-    for (const provider of ["openrouter", "elevenlabs", "higgsfield", "api-market", "apimart"] as const) {
+    for (const provider of ["openrouter", "openai", "elevenlabs", "higgsfield", "api-market", "apimart"] as const) {
         const fallback = await getConnectionForProvider(provider);
         if (fallback && !stored.some(c => c.id === fallback.id)) stored.push(fallback);
     }

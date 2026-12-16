@@ -11,7 +11,7 @@ const names = { openrouter: "OpenRouter", openai: "OpenAI", elevenlabs: "ElevenL
 const AVAILABLE_PROVIDERS: Provider[] = ["openrouter", "openai", "elevenlabs", "apimart", "deepseek", "openuncensored"];
 const providerHints: Record<Provider, string> = {
     openrouter: "Imagen, vídeo y audio",
-    openai: "Edición de imágenes",
+    openai: "Chat IA, Posteos, carruseles, generación y edición de imágenes",
     elevenlabs: "Voces y clonación",
     higgsfield: "Imagen y vídeo creativos",
     "api-market": "Productos MCP suscritos",
@@ -128,6 +128,7 @@ export function AdminConnectionsPanel({ onBack }: { onBack: () => void }) {
                     <fieldset disabled={busy} className="space-y-4">
                         <label className="block text-sm">Nombre<input className={input} value={form.name} onChange={(event) => change("name", event.target.value)} placeholder={names[form.provider]} maxLength={80} /></label>
                         <label className="block text-sm">Clave de API<input type="password" autoComplete="off" className={input} value={form.apiKey} onChange={(event) => change("apiKey", event.target.value)} placeholder={id ? "Vacío para conservar la clave guardada" : "Pega tu clave de API"} required={!id} maxLength={4096} /></label>
+                        {form.provider === "openai" && <p className="rounded-xl border border-brand/25 bg-brand/5 p-3 text-xs leading-relaxed text-white/65">Usa una <a className="text-brand underline" href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">clave de OpenAI</a> con acceso al catálogo y a los modelos que quieras usar. La clave se guarda cifrada. Probar la conexión solo consulta los modelos. Generar contenido puede tener costo en tu cuenta de API.</p>}
                         {form.provider === "apimart" && <p className="rounded-xl border border-brand/25 bg-brand/5 p-3 text-xs leading-relaxed text-white/65">Pega una clave creada en APIMart. El catálogo de modelos de imagen y vídeo se consulta automáticamente al guardar; no requiere workspace ni slug.</p>}
                         {form.provider === "openuncensored" && <p className="rounded-xl border border-brand/25 bg-brand/5 p-3 text-xs leading-relaxed text-white/65">Pega una clave que comience con ou-. La clave queda cifrada en el servidor y los modelos disponibles se consultan automáticamente.</p>}
                         {form.provider === "api-market" && <div className="space-y-4">

@@ -1,3 +1,5 @@
+import { isOpenAIChatModel, openAIModelIds } from "./openai-models";
+import { isOpenAIEditModel } from "@/lib/openai-edit-models";
 import { listApiMarketTools, initializeApiMarket } from "@/providers/api-market-client";
 import type { ProviderConnection } from "@/lib/connection-store";
 import { providerFetch } from "./secure-fetch";
@@ -8,11 +10,8 @@ export async function testProviderConnection(connection: ProviderConnection): Pr
     if (!apiKey) throw new Error("ERR_PROVIDER_API_KEY_REQUIRED");
 
     if (connection.provider === "openai") {
-        const response = await providerFetch("openai", "/v1/models", {
-            headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15_000),
-        });
-        if (!response.ok) throw new Error(`ERR_OPENAI_CONNECTION_FAILED: ${response.status}`);
-        return { message: "OpenAI conectado. La disponibilidad de edición se comprueba al generar." };
+        const ids = await openAIModelIds(apiKey);
+        return { message: `OpenAI conectado · Modelos compatibles de texto (${ids.filter(isOpenAIChatModel).length}) e imagen (${ids.filter(isOpenAIEditModel).length}). La prueba solo consulta el catálogo.` };
     }
 
     if (connection.provider === "openrouter") {

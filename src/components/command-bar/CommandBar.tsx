@@ -44,6 +44,7 @@ import type { Character } from "@/social/types";
 import type { BrandSystem } from "@/social/types";
 import type { SocialProject } from "@/social/types";
 import { brandForGeneration, purposes, type Purpose } from "@/social/visual-references";
+import { referenceProfile } from "@/models/video-references";
 import { brandIdentityPrompt, brandLogoAssetIds, brandImageAssetIds } from "@/social/brand";
 import { StudioModePill, type StudioMode } from "@/components/studio/StudioModePill";
 import { GenerationChats, chatCommand, type ChatReference, type ChatView } from "./GenerationChats";
@@ -788,7 +789,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             if (selectedCharacter && mode !== "video" && !imageUploadSlots.some(slot => slot.kind === "image")) {
                 throw new Error("El modelo elegido no admite las referencias del personaje. Selecciona otro modelo de imagen.");
             }
-            if (mode === "video" && selectedCharacter && selectedBrand && brandLogoAssetIds(selectedBrand).length > 0) {
+            const multiReference = mode === "video" && referenceProfile(videoModel) && videoModel.media_slots.some(s => s.id === "input_references");
+            if (!multiReference && mode === "video" && selectedCharacter && selectedBrand && brandLogoAssetIds(selectedBrand).length > 0) {
                 throw new Error("Este modelo de video no puede recibir a la vez todas las fotos del personaje y los logos de marca. Genera primero una imagen con ambos y úsala como fotograma inicial.");
             }
             const brandPrompt = selectedBrand && mode === "video" ? brandIdentityPrompt(selectedBrand, videoSettings.aspectRatio || videoSettings.size) : "";
@@ -849,7 +851,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     else if (att.url) body.append(`url_${att.roleId}`, att.url);
                 }
                 await addChat(body);
-                if (selectedBrand?.logoAssetId && !selectedCharacter) {
+                if (multiReference && selectedBrand) {
+                    for (const id of brandLogoAssetIds(selectedBrand)) body.append("url_input_references", `/api/workflows/assets/${id}`);
+                } else if (selectedBrand?.logoAssetId && !selectedCharacter) {
                     const logoRole = videoModel.media_slots.find(role => role.kind === "image" &&
                         attachments.filter(item => item.roleId === role.id).length + Number(chatSlot?.id === role.id) < (role.multiple ? role.maxItems ?? Infinity : 1));
                     if (!logoRole && chatReference) throw new Error("No hay otra entrada disponible para el logo. Cambia el modelo o la selección de marca.");

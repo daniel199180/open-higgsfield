@@ -201,11 +201,13 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
         assert.deepEqual(textOnly.media_slots, []);
         assert.deepEqual(seedance.media_slots.map(slot => slot.id), references);
     });
-    for (const model of ["meta/muse-video-2", "bytedance/seedance-2.5"]) await t.test(`sends image, video and audio references for ${model}`, async (t) => {
+    for (const model of ["meta/muse-video-2", "alibaba/happywan", "alibaba/happywan-prime", "bytedance/seedance-2.5"]) await t.test(`sends image, video and audio references for ${model}`, async (t) => {
         const mock = t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
             const payload = JSON.parse(options.body as string);
             assert.equal(payload.model, model);
             assert.equal(payload.frame_images, undefined);
+            assert.equal(payload.task, model.startsWith("alibaba/happywan") ? "generate" : undefined);
+            assert.equal(payload.generate_audio, model === "meta/muse-video-2" ? undefined : true);
             assert.deepEqual(payload.input_references, [
                 { type: "image_url", image_url: { url: "https://cdn.example/style.png" } },
                 { type: "image_url", image_url: { url: "https://cdn.example/character.png" } },
@@ -218,7 +220,7 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
             ...request,
             mediaType: "video",
             providerModelId: model,
-            params: { ...request.params, duration: "5", field_values: {} },
+            params: { ...request.params, duration: "5", field_values: { generate_audio: true } },
             media: {
                 reference_images: ["https://cdn.example/style.png", "https://cdn.example/character.png"],
                 reference_videos: ["https://cdn.example/motion.mp4"],

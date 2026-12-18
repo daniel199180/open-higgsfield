@@ -6,6 +6,7 @@ import { OpenRouterInputError, openRouterFailure } from "./openrouter-errors";
 import { openRouterUsage, UsageReportedError } from "@/billing/usage";
 import { readGeneratedMediaResponse } from "@/lib/media-download";
 import sharp from "sharp";
+import { referenceProfile } from "@/models/video-references";
 
 type OpenRouterConnection = Awaited<ReturnType<typeof getConnectionForProvider>>;
 
@@ -97,6 +98,7 @@ function imagePayload(request: ProviderGenerationRequest): Record<string, unknow
 
 function videoPayload(request: ProviderGenerationRequest): Record<string, unknown> {
     const values = request.params.field_values ?? {};
+    const profile = referenceProfile({ provider: "openrouter", provider_model_id: request.providerModelId });
     const payload: Record<string, unknown> = {
         model: request.providerModelId,
         prompt: request.params.prompt,
@@ -105,7 +107,7 @@ function videoPayload(request: ProviderGenerationRequest): Record<string, unknow
         aspect_ratio: request.params.aspect_ratio || undefined,
         size: request.params.size || undefined,
         seed: request.params.seed,
-        generate_audio: typeof values.generate_audio === "boolean" ? values.generate_audio : undefined,
+        generate_audio: !profile?.muse && typeof values.generate_audio === "boolean" ? values.generate_audio : undefined,
     };
     const first = getImageUrl(request.media, "start_image", "image", "input_image");
     const last = getImageUrl(request.media, "end_image");
@@ -123,6 +125,8 @@ function videoPayload(request: ProviderGenerationRequest): Record<string, unknow
     ];
     if (inputReferences.length > 0) {
         payload.input_references = inputReferences;
+        // HappyWan can also edit or extend a source clip. Select reference generation explicitly.
+        if (profile && !profile.muse) payload.task = "generate";
     }
     return Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""));
 }

@@ -16,9 +16,12 @@ import { workflowStore } from "@/workflows/store";
 import { readAsset } from "@/workflows/assets";
 import type { Character } from "@/social/types";
 import { characterIdentityPrompt, characterSnapshot } from "@/social/characters";
+import { referenceDirections, referenceProfile } from "@/models/video-references";
+import { characterPhoto, prepareVideoReference, videoReferenceData, VideoReferenceError } from "@/lib/video-reference";
+import { publishProviderInput } from "@/lib/provider-input";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 180;
 
 export async function POST(req: NextRequest) {
   return generationEndpoint(req, generate);
@@ -49,13 +52,17 @@ async function generate(req: NextRequest) {
   const chat = await generationChatInput(form, "video", caps.media_slots);
   if (chat instanceof NextResponse) return chat;
   const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"));
+  const profile = referenceProfile(caps);
+  const characterImages: string[] = [];
   let character: Character | undefined;
   if (form.has("character_id")) {
     const id = String(form.get("character_id") ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Identificador de personaje inválido." }, { status: 400 });
     character = await workflowStore().read<Character>(`character:${id}`);
     if (!character || character.archivedAt) return NextResponse.json({ error: "El personaje ya no está disponible." }, { status: 404 });
-    if (!caps.elements) {
+    if (profile && caps.media_slots.some(slot => slot.id === "input_references")) {
+      characterImages.push(...new Set([character.coverAssetId, ...character.referenceAssetIds]));
+    } else if (!caps.elements) {
       const slot = caps.media_slots.find(item => item.kind === "image" &&
         form.getAll(`file_${item.id}`).length + form.getAll(`url_${item.id}`).length < (item.multiple ? item.maxItems ?? Infinity : 1));
       if (!slot) return NextResponse.json({ error: "Este modelo no dispone de una entrada libre para el personaje. Elige otro modelo o quita la imagen que ocupa esa entrada." }, { status: 400 });
@@ -74,13 +81,15 @@ async function generate(req: NextRequest) {
 
   // Build canonical params from settings
   const fieldValues = (settings.fieldValues as Record<string, unknown>) ?? {};
+  const variant = form.get("variant_id");
+  const selectedVariant = profile && variant === "" ? null : variant;
   const canonicalParams: CanonicalParams = {
     model_id: modelId,
     prompt,
     negative_prompt: caps.negative_prompt ? String(settings.negativePrompt ?? "").trim() || undefined : undefined,
     duration: caps.duration ? String(settings.duration ?? (caps.duration as { default?: string }).default ?? "") : undefined,
     aspect_ratio: caps.aspect_ratio ? String(settings.aspectRatio ?? "") || undefined : undefined,
-    resolution: caps.resolution_variant ? String(form.get("variant_id") ?? (caps.resolution_variant as { default?: string }).default ?? "") || undefined : undefined,
+    resolution: caps.resolution_variant ? String(selectedVariant ?? caps.resolution_variant.default ?? "") || undefined : undefined,
     size: String(settings.size ?? "") || undefined,
     cfg_scale: caps.cfg_scale ? Number(settings.cfgScale ?? 0.5) : undefined,
     seed: (() => { const s = parseInt(String(settings.seed ?? "-1"), 10); return !isNaN(s) && s !== -1 ? s : undefined; })(),
@@ -103,10 +112,11 @@ async function generate(req: NextRequest) {
   let audioUrl: string | undefined;
   const referenceVideoUrls: string[] = [];
   const referenceAudioUrls: string[] = [];
+  let videoSeconds = 0;
 
   if (caps.provider === "openrouter" || caps.provider === "apimart") {
     const used = caps.media_slots.filter(slot => form.has(`file_${slot.id}`) || form.has(`url_${slot.id}`));
-    if (used.some(slot => slot.type === "reference") && used.some(slot => slot.id === "start_image" || slot.id === "end_image")) {
+    if ((characterImages.length || used.some(slot => slot.type === "reference")) && used.some(slot => slot.id === "start_image" || slot.id === "end_image")) {
       return NextResponse.json({ error: "Elige fotogramas o archivos de referencia por separado para que el modelo use todos los adjuntos." }, { status: 400 });
     }
   }
@@ -115,7 +125,8 @@ async function generate(req: NextRequest) {
     const files = form.getAll(`file_${slot.id}`).filter((entry): entry is File => typeof entry !== "string" && entry.size > 0);
     const urls = form.getAll(`url_${slot.id}`).filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
     const entries: Array<{ file?: File; url?: string }> = [...files.map((file) => ({ file })), ...urls.map((url) => ({ url: url.trim() }))];
-    if (slot.maxItems !== undefined && entries.length > slot.maxItems) {
+    const extraImages = slot.id === "input_references" ? characterImages.length : 0;
+    if (slot.maxItems !== undefined && entries.length + extraImages > slot.maxItems) {
       return NextResponse.json({ error: `El límite de «${slot.label}» es de ${slot.maxItems} archivos.` }, { status: 400 });
     }
     if (files.some(file => file.type && !file.type.startsWith(`${slot.kind}/`))) {
@@ -127,7 +138,12 @@ async function generate(req: NextRequest) {
     for (const entry of selectedEntries) {
       let url = "";
       try {
-        if (entry.file) {
+        if (profile && slot.kind === "video" && slot.type === "reference") {
+          const source = entry.file ? Buffer.from(await entry.file.arrayBuffer()) : await videoReferenceData(entry.url!);
+          const clip = await prepareVideoReference(source, profile, videoSeconds);
+          videoSeconds += clip.seconds;
+          url = await publishProviderInput(clip.data, "video/mp4");
+        } else if (entry.file) {
           const buf = Buffer.from(await entry.file.arrayBuffer());
           if (slot.kind === "image") {
             const result = await processImageUpload(buf);
@@ -140,12 +156,24 @@ async function generate(req: NextRequest) {
         } else if (entry.url) {
           url = (await resolveUrl(entry.url)).remoteUrl;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof VideoReferenceError) return NextResponse.json({ error: error.message }, { status: 400 });
+        if (error instanceof Error && error.message === "ERR_PUBLIC_REFERENCE_ORIGIN_REQUIRED") throw error;
         return NextResponse.json({ error: entry.file ? "No se pudo procesar el archivo de referencia." : "La URL de referencia no es válida o no está disponible." }, { status: 400 });
       }
       if (url) resolvedUrls.push(url);
     }
 
+    if (profile && extraImages) {
+      try {
+        for (const id of characterImages) {
+          const { data } = await readAsset(id);
+          resolvedUrls.push(await publishProviderInput(await characterPhoto(data, profile), "image/jpeg"));
+        }
+      } catch {
+        return NextResponse.json({ error: "No se pudo preparar una foto del personaje. Revisa sus referencias guardadas." }, { status: 400 });
+      }
+    }
     if (resolvedUrls.length > 0) {
       if (slot.kind === "video") {
         if (slot.type === "reference" || slot.multiple) referenceVideoUrls.push(...resolvedUrls);
@@ -160,6 +188,19 @@ async function generate(req: NextRequest) {
     } else if (slot.required) {
       return NextResponse.json({ error: `Falta el adjunto obligatorio «${slot.label}».` }, { status: 400 });
     }
+  }
+
+  if (profile) {
+    const directions = referenceDirections(referenceImageUrls.length, characterImages.length, referenceVideoUrls.length, referenceAudioUrls.length, prompt);
+    const combined = [prompt, directions].filter(Boolean).join("\n\n");
+    const counts = { Image: referenceImageUrls.length, Video: referenceVideoUrls.length, Audio: referenceAudioUrls.length };
+    for (const [tag, kind, number] of combined.matchAll(/@(Image|Video|Audio)(\d+)\b/g)) {
+      if (Number(number) < 1 || Number(number) > counts[kind as keyof typeof counts]) {
+        return NextResponse.json({ error: `Falta el archivo para ${tag}. Revisa los adjuntos o corrige la etiqueta en el prompt.` }, { status: 400 });
+      }
+    }
+    if (combined.length > promptMax) return NextResponse.json({ error: `El texto con las indicaciones del personaje y las referencias supera los ${promptMax} caracteres. Acorta el prompt.` }, { status: 400 });
+    canonicalParams.prompt = combined;
   }
 
   // ── Handle elements ──────────────────────────────────────────────────────

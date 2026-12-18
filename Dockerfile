@@ -28,7 +28,7 @@ CMD ["npm", "run", "workflows:worker"]
 
 FROM node:22-alpine AS runner
 WORKDIR /app
-RUN apk add --no-cache font-dejavu
+RUN apk add --no-cache font-dejavu ffmpeg
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0

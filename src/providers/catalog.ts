@@ -9,6 +9,7 @@ import { providerFetch } from "./secure-fetch";
 import { isCarouselProviderModel } from "@/social/carousel-models";
 import type { ProviderId } from "./types";
 import { createHash } from "node:crypto";
+import { referenceProfile } from "@/models/video-references";
 
 type MediaType = "image" | "video";
 
@@ -153,6 +154,7 @@ function modalityTypes(value: unknown): string[] {
 
 function openRouterVideoSlots(id: string, model: Record<string, unknown>, inputs: Set<string>, required: string[], supported: Record<string, unknown>) {
     const slots: MediaSlotCapability[] = [];
+    const profile = referenceProfile({ provider: "openrouter", provider_model_id: id });
     const imageInput = Array.isArray(model.input_modalities) && model.input_modalities.find(input => input?.type === "image");
     const frameRoles = model.supported_frame_images === undefined ? imageInput?.supported_inputs?.role : model.supported_frame_images;
     const frames = fieldOptions(frameRoles).filter(role => role === "first_frame" || role === "last_frame");
@@ -165,13 +167,14 @@ function openRouterVideoSlots(id: string, model: Record<string, unknown>, inputs
     const image = supported.input_references === true || supported.reference_images === true || (imageLimit ?? 0) > 0 || seedance ||
         (inputs.has("image") && (!frames.length || video || audio || /^(google\/veo-3\.1|alibaba\/happyhorse-1\.[01])$/.test(id)));
     if (image) {
-        const maxItems = imageLimit ?? (id === "meta/muse-video-2" ? 20 : undefined);
+        const maxItems = imageLimit ?? profile?.images;
         slots.push({ id: "input_references", label: "Imágenes de referencia", kind: "image", multiple: true, type: "reference",
             required: required.includes("image") && !frames.length, maxItems,
             description: maxItems ? `Hasta ${maxItems} imágenes de referencia.` : undefined });
     }
-    if (video) slots.push({ id: "reference_video", label: "Videos de referencia", kind: "video", multiple: true, type: "reference", required: required.includes("video") });
-    if (audio) slots.push({ id: "reference_audio", label: "Audio de referencia", kind: "audio", multiple: true, type: "reference", required: required.includes("audio") });
+    if (video) slots.push({ id: "reference_video", label: "Videos de referencia", kind: "video", multiple: true, type: "reference", required: required.includes("video"),
+        maxItems: profile?.videos, description: profile ? `Mínimo ${profile.min} s por clip y máximo ${profile.total} s en total. Adaptamos el formato automáticamente. Usa @Video1 para indicar qué movimiento seguir.` : undefined });
+    if (audio) slots.push({ id: "reference_audio", label: "Audio de referencia", kind: "audio", multiple: true, type: "reference", required: required.includes("audio"), maxItems: profile?.audios });
     for (const role of new Set(frames)) {
         slots.push({
             id: role === "last_frame" ? "end_image" : "start_image",
@@ -249,7 +252,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
             resolution_variant: resolutions.length ? { options: resolutions, default: resolutions[0] } : false,
             prompt_required: !required.length || required.includes("text"),
             media_slots: openRouterVideoSlots(id, model, inputs, required, supported),
-            custom_fields: model.generate_audio ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: true }] : [],
+            custom_fields: model.generate_audio && id !== "meta/muse-video-2" ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: true }] : [],
             sort_key: 7000 - index,
         });
     });

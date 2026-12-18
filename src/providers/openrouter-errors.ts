@@ -13,7 +13,7 @@ function parseRaw(raw: unknown) {
 
 function knownField(value: unknown) {
     if (typeof value !== "string") return undefined;
-    if (/^(?:image|images|input_references)(?:\[\d*\]|\.\d+)?(?:\.image_url(?:\.url)?)?$/.test(value)) return "input_references";
+    if (/^(?:image|images|input_references)(?:\[\d*\]|\.\d+)?(?:\.(?:image|audio|video)_url(?:\.url)?)?$/.test(value)) return "input_references";
     return fields.has(value) ? value : undefined;
 }
 
@@ -61,6 +61,10 @@ export function openRouterFailure(httpStatus: number, payload: unknown, headerId
             code = "ERR_OPENROUTER_CONTENT_REJECTED";
             field = undefined;
         } else if (field) code = "ERR_OPENROUTER_FIELD_REJECTED";
+        else if (/reference[_ ]videos?|video_url|input video|frame rate|\bfps\b/i.test([message, upstream.message].filter(v => typeof v === "string").join(" "))) {
+            code = "ERR_OPENROUTER_FIELD_REJECTED";
+            field = "video de referencia";
+        }
     }
     const requestId = [body.id, metadata.generation_id, headerId].find(
         (id): id is string => typeof id === "string" && /^gen-(?:img-|vid-)?[0-9]{8,16}-[a-zA-Z0-9]{6,64}$/.test(id)

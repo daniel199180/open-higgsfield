@@ -11,6 +11,8 @@ import { getTask, initStore } from "@/lib/task-store";
 import { publicErrorMessage } from "@/lib/public-error";
 import { findCapability } from "@/providers/catalog";
 import { providerFetch } from "@/providers/secure-fetch";
+import { OpenRouterBudgetError } from "@/providers/openrouter-errors";
+import messages from "@/messages/es.json";
 import { readAsset } from "@/workflows/assets";
 import { WorkflowError } from "@/workflows/types";
 
@@ -117,7 +119,7 @@ async function removeBackground(req: NextRequest) {
         if (error instanceof z.ZodError) return NextResponse.json({ error: "Revisa la imagen y el modelo elegidos." }, { status: 400 });
         const code = publicErrorMessage(error);
         if (code === "ERR_OPENROUTER_IMAGE_NOT_TRANSPARENT") return NextResponse.json({ error: "El modelo devolvió una imagen sin transparencia real. Revisa el consumo antes de reintentar." }, { status: 502 });
-        if (code === "ERR_OPENROUTER_CREDITS") return NextResponse.json({ error: "OpenRouter indica que no hay créditos suficientes." }, { status: 402 });
+        if (error instanceof OpenRouterBudgetError) return NextResponse.json({ error: messages.errors[error.code] }, { status: error.status });
         if (code.startsWith("ERR_OPENROUTER_")) return NextResponse.json({ error: `OpenRouter no pudo quitar el fondo (${code}). Revisa el consumo antes de reintentar.` }, { status: 502 });
         return securityError(error);
     }

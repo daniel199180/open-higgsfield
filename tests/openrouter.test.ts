@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { OpenRouterInputError, openRouterFailure } from "../src/providers/openrouter-errors";
+import { OpenRouterBudgetError, OpenRouterInputError, openRouterFailure } from "../src/providers/openrouter-errors";
 import { publicErrorMessage } from "../src/lib/public-error";
 import type { ProviderGenerationRequest } from "../src/providers/types";
 import sharp from "sharp";
@@ -25,6 +25,29 @@ test("OpenRouter errors expose only closed codes, never upstream secrets", () =>
     }
     assert.equal(openRouterFailure(200, { error: { code: 402 } }).code, "ERR_OPENROUTER_CREDITS");
     assert.equal(openRouterFailure(404, { error: { message: "No endpoints found matching your data policy" } }).code, "ERR_OPENROUTER_PRIVACY");
+});
+
+test("OpenRouter separates account reservations from key and workspace limits without leaking metadata", () => {
+    const translate = createTranslator({ locale: "es", messages, namespace: "errors" });
+    const cases: [number, string, string, string, RegExp][] = [
+        [402, "openrouter_credits", "weight_exceeds_budget", "REQUEST_BUDGET", /saldo positivo/],
+        [402, "openrouter_credits", "", "AVAILABLE_CREDITS", /créditos disponibles/],
+        [402, "openrouter_in_flight_budget", "in_flight_budget_exhausted", "IN_FLIGHT", /reservado/],
+        [402, "openrouter_key_limit", "", "KEY_LIMIT", /esta clave/],
+        [403, "openrouter_key_limit", "", "KEY_LIMIT", /esta clave/],
+        [403, "openrouter_workspace_budget", "", "WORKSPACE_BUDGET", /espacio de trabajo/],
+        [403, "openrouter_guardrail_budget", "", "GUARDRAIL_BUDGET", /Guardrails/],
+        [402, "secret", "secret", "CREDITS", /sin indicar la causa/],
+    ];
+    for (const [status, limit_source, reason, suffix, expected] of cases) {
+        const result = openRouterFailure(status, { error: { metadata: { limit_source, reason, remedy_hint: "secret" } } });
+        assert.equal(result.code, "ERR_OPENROUTER_" + suffix);
+        assert.equal(result.budget?.status, status);
+        assert.match(generationErrorText({ error: result.code }, translate)!, expected);
+        assert.doesNotMatch(JSON.stringify(result), /secret/);
+    }
+    assert.equal(openRouterFailure(403, {}).budget, undefined);
+    assert.equal(openRouterFailure(429, { error: { metadata: { limit_source: "openrouter_key_limit" } } }).budget, undefined);
 });
 
 test("generator and editor display the field, reference limit and searchable ID in Spanish", () => {
@@ -254,6 +277,29 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
         assert.equal(mock.mock.callCount(), 1);
         assert.equal(JSON.stringify(logs).includes("dummy-test-key"), false);
         assert.equal(JSON.stringify(logs).includes("secret prompt"), false);
+    });
+    await t.test("HappyWan 1080p preserves the budget rejection and never retries a billable video", async (t) => {
+        const video = { ...request, mediaType: "video" as const, providerModelId: "alibaba/happywan",
+            params: { ...request.params, duration: "7", resolution: "1080p", aspect_ratio: "9:16" },
+            media: { reference_videos: ["https://cdn.example/ref.mp4"] } };
+        const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: 402,
+            metadata: { limit_source: "openrouter_in_flight_budget", remedy_hint: "secret" } } },
+            { status: 402, headers: { "Retry-After": "23" } }));
+        t.mock.method(console, "warn", () => {});
+        const translate = createTranslator({ locale: "es", messages, namespace: "errors" });
+        await assert.rejects(provider.submit(video), (error: unknown) => {
+            assert.ok(error instanceof OpenRouterBudgetError);
+            assert.equal(error.status, 402);
+            assert.match(generationErrorText(error.body, translate)!, /23 s/);
+            assert.doesNotMatch(JSON.stringify(error.body), /secret/);
+            return true;
+        });
+        assert.equal(mock.mock.callCount(), 1);
+        mock.mock.mockImplementation(async () => Response.json({ error: { code: 402,
+            metadata: { limit_source: "openrouter_credits", reason: "weight_exceeds_budget" } } }));
+        await assert.rejects(provider.submit(video), (error: unknown) => error instanceof OpenRouterBudgetError &&
+            error.status === 402 && error.body.error === "ERR_OPENROUTER_REQUEST_BUDGET" && !error.body.retryAfter);
+        assert.equal(mock.mock.callCount(), 2);
     });
     await t.test("handles embedded errors, malformed success and network timeout", async (t) => {
         const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: 402 } }));

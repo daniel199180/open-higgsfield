@@ -1,4 +1,4 @@
-import { OpenRouterInputError } from "@/providers/openrouter-errors";
+import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
 import { generationChatInput } from "@/lib/generation-chat-input";
 import { originalGenerationPrompt } from "@/lib/prompt-history";
@@ -220,6 +220,7 @@ async function generate(req: NextRequest) {
     if (carouselProjectId) await attachCarouselTask(carouselProjectId, carouselSlideId, taskId);
     return NextResponse.json({ task_id: taskId });
   } catch (err) {
+    if (err instanceof OpenRouterBudgetError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof OpenRouterInputError) return NextResponse.json(err.body, { status: 400 });
     if (err instanceof WorkflowError) return NextResponse.json({ error: err.message }, { status: err.status });
     const msg = publicErrorMessage(err);

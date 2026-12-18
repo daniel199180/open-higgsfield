@@ -2,7 +2,7 @@ import type { GenerationProvider, ProviderGenerationRequest, ProviderPollRequest
 import { getConnectionForProvider } from "@/lib/connection-store";
 import { getImageUrl, getMediaUrls, getReferenceAudioUrls, getReferenceVideoUrls } from "./utils";
 import { providerFetch } from "./secure-fetch";
-import { OpenRouterInputError, openRouterFailure } from "./openrouter-errors";
+import { OpenRouterBudgetError, OpenRouterInputError, openRouterFailure } from "./openrouter-errors";
 import { openRouterUsage, UsageReportedError } from "@/billing/usage";
 import { readGeneratedMediaResponse } from "@/lib/media-download";
 import sharp from "sharp";
@@ -43,6 +43,13 @@ async function requestJson<T>(url: string, connection: NonNullable<OpenRouterCon
     const payload = await response.json().catch(() => null);
     if (!response.ok || (payload && typeof payload === "object" && payload.error)) {
         const diagnostic = openRouterFailure(response.status, payload, response.headers.get("x-generation-id"));
+        if (diagnostic.budget) {
+            const delay = response.headers.get("retry-after") ?? "";
+            const retryAfter = diagnostic.code === "ERR_OPENROUTER_IN_FLIGHT" && /^[1-9]\d{0,4}$/.test(delay)
+                ? Number(delay) : undefined;
+            console.warn("[openrouter] budget rejected", { ...diagnostic, retryAfter });
+            throw new OpenRouterBudgetError(diagnostic.budget.code, diagnostic.budget.status, diagnostic.requestId, retryAfter);
+        }
         if (["ERR_OPENROUTER_PARAMETERS", "ERR_OPENROUTER_CONTENT_REJECTED", "ERR_OPENROUTER_FIELD_REJECTED"].includes(diagnostic.code)) {
             const reference = diagnostic.requestId ?? `HIG-${crypto.randomUUID()}`;
             console.warn("[openrouter] request rejected", { ...diagnostic, reference });

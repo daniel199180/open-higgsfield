@@ -869,7 +869,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     showConversation();
                 } else {
                     setApiError(json.error ?? "ERR_GENERIC");
-                    if (json.reference || (typeof json.error === "string" && !json.error.startsWith("ERR_"))) {
+                    if (json.reference || json.retryAfter || (typeof json.error === "string" && !json.error.startsWith("ERR_"))) {
                         setApiErrorDetail(generationError(json) ?? null);
                     }
                 }

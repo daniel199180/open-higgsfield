@@ -1,4 +1,4 @@
-import { OpenRouterInputError } from "@/providers/openrouter-errors";
+import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import { getConnectionForProvider, type ProviderConnection } from "@/lib/connection-store";
@@ -281,11 +281,11 @@ async function editImage(req: NextRequest) {
         }
         return NextResponse.json({ taskId, rootTaskId, rootIndex, imageUrl: `/api/download/${encodeURIComponent(taskId)}?index=0`, modelId: model, warning }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
+        if (error instanceof OpenRouterBudgetError) return NextResponse.json(error.body, { status: error.status });
         if (error instanceof OpenRouterInputError) return NextResponse.json(error.body, { status: 400 });
         if (error instanceof ImageEditInputError) return NextResponse.json({ error: error.message }, { status: error.status });
         const code = publicErrorMessage(error);
         const messages: Record<string, [number, string]> = {
-            ERR_OPENROUTER_CREDITS: [402, "OpenRouter indica que no hay créditos suficientes."],
             ERR_OPENROUTER_TIMEOUT: [504, "La edición tardó demasiado. Revisa el historial y el consumo antes de reintentar."],
             ERR_OPENROUTER_NETWORK: [502, "No se pudo conectar con OpenRouter. Revisa el historial antes de reintentar."],
             ERR_OPENROUTER_INVALID_RESPONSE: [502, "OpenRouter no devolvió una imagen válida. Revisa el consumo antes de reintentar."],

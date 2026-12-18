@@ -31,6 +31,35 @@ export class OpenRouterInputError extends Error {
     }
 }
 
+// Only interpret documented billing metadata. Messages and remedy_hint are untrusted.
+function budgetCode(status: 402 | 403, metadata: Record<string, unknown>) {
+    switch (metadata.limit_source) {
+        case "openrouter_key_limit": return "ERR_OPENROUTER_KEY_LIMIT";
+        case "openrouter_workspace_budget": return "ERR_OPENROUTER_WORKSPACE_BUDGET";
+        case "openrouter_guardrail_budget": return "ERR_OPENROUTER_GUARDRAIL_BUDGET";
+    }
+    if (status !== 402) return;
+    if (metadata.limit_source === "openrouter_in_flight_budget") return "ERR_OPENROUTER_IN_FLIGHT";
+    if (metadata.limit_source === "openrouter_credits") {
+        return metadata.reason === "weight_exceeds_budget"
+            ? "ERR_OPENROUTER_REQUEST_BUDGET" : "ERR_OPENROUTER_AVAILABLE_CREDITS";
+    }
+    return "ERR_OPENROUTER_CREDITS";
+}
+
+type BudgetCode = NonNullable<ReturnType<typeof budgetCode>>;
+
+export class OpenRouterBudgetError extends Error {
+    constructor(readonly code: BudgetCode, readonly status: 402 | 403,
+        readonly reference?: string, readonly retryAfter?: number) {
+        super(code);
+    }
+
+    get body() {
+        return { error: this.code, reference: this.reference, retryAfter: this.retryAfter };
+    }
+}
+
 export function openRouterFailure(httpStatus: number, payload: unknown, headerId?: string | null) {
     const body = record(payload);
     const detail = record(body.error);
@@ -40,7 +69,6 @@ export function openRouterFailure(httpStatus: number, payload: unknown, headerId
     const message = typeof detail.message === "string" ? detail.message : "";
     let code = "ERR_OPENROUTER_REQUEST_FAILED";
     if (status === 401) code = "ERR_OPENROUTER_AUTH";
-    else if (status === 402) code = "ERR_OPENROUTER_CREDITS";
     else if (status === 403) code = "ERR_OPENROUTER_FORBIDDEN";
     else if (status === 404) code = "ERR_OPENROUTER_MODEL_UNAVAILABLE";
     else if (status === 408 || status === 504) code = "ERR_OPENROUTER_TIMEOUT";
@@ -50,6 +78,14 @@ export function openRouterFailure(httpStatus: number, payload: unknown, headerId
     // Known policy/routing failures can be returned with several status codes.
     if (/no endpoints.*(?:privacy|data policy|data collection|zdr)/i.test(message)) code = "ERR_OPENROUTER_PRIVACY";
     const metadata = record(detail.metadata);
+    let budget: { code: BudgetCode; status: 402 | 403 } | undefined;
+    if (status === 402 || status === 403) {
+        const billingCode = budgetCode(status, metadata);
+        if (billingCode) {
+            budget = { code: billingCode, status };
+            code = billingCode;
+        }
+    }
     const raw = parseRaw(metadata.raw);
     const upstream = raw.error ? record(raw.error) : raw;
     let field: string | undefined;
@@ -69,5 +105,11 @@ export function openRouterFailure(httpStatus: number, payload: unknown, headerId
     const requestId = [body.id, metadata.generation_id, headerId].find(
         (id): id is string => typeof id === "string" && /^gen-(?:img-|vid-)?[0-9]{8,16}-[a-zA-Z0-9]{6,64}$/.test(id)
     );
-    return { code, httpStatus, ...(providerStatus ? { providerStatus } : {}), ...(field ? { field } : {}), ...(requestId ? { requestId } : {}) };
+    return {
+        code, httpStatus,
+        ...(providerStatus ? { providerStatus } : {}),
+        ...(field ? { field } : {}),
+        ...(requestId ? { requestId } : {}),
+        ...(budget ? { budget } : {}),
+    };
 }

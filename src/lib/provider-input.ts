@@ -14,14 +14,14 @@ const MIME_TO_EXT: Record<string, string> = {
     "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
     "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
     "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav",
-    "audio/webm": ".webm", "audio/mp4": ".m4a",
+    "audio/webm": ".weba", "audio/mp4": ".m4a",
 };
 const EXT_TO_MIME: Record<string, string> = {
     ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
     ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
-    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".weba": "audio/webm",
 };
-const FILE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|mp4|webm|mov|mp3|wav|m4a)$/i;
+const FILE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|mp4|webm|weba|mov|mp3|wav|m4a)$/i;
 let lastCleanup = 0;
 
 export function publicReferenceOrigin(): string {

@@ -16,6 +16,11 @@ interface AttachmentButtonProps {
 }
 
 const labels = { image: "imagen", video: "video", audio: "audio" };
+const formats = {
+    image: { accept: "image/png,image/jpeg,image/webp,image/avif,image/gif", names: "PNG, JPEG, WebP, AVIF o GIF", mb: 20 },
+    video: { accept: "video/mp4,video/quicktime,video/webm", names: "MP4, MOV o WebM", mb: 30 },
+    audio: { accept: "audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/webm", names: "MP3, WAV, M4A o WebM", mb: 30 },
+};
 const gallerySources = new WeakMap<File, GalleryResource>();
 
 export function FilePreview({ file, className }: { file: File; className: string }) {
@@ -95,6 +100,7 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
     const [error, setError] = useState("");
     const slot = slots.find(s => s.id === slotId) ?? slots[0];
     const kind = slot.kind;
+    const format = formats[kind];
     const KindIcon = kind === "image" ? ImagePlus : kind === "video" ? Video : Music2;
     const current = attachments.filter(item => item.roleId === slot.id);
     const capacity = (slot.multiple ? slot.maxItems ?? Infinity : 1) - current.length;
@@ -115,8 +121,11 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
 
     function addFiles(files: File[]) {
         if (files.some(file => !file.size || !file.type.startsWith(`${kind}/`))) return setError(`Elige un archivo de ${labels[kind]} válido.`);
-        if (kind === "image" && files.some(file => !/^image\/(png|jpeg|webp|avif|gif)$/.test(file.type))) return setError("Usa una imagen PNG, JPEG, WebP, GIF o AVIF.");
-        if (kind === "image" && files.some(file => file.size > 20 * 1024 * 1024)) return setError("Cada imagen debe pesar como máximo 20 MB.");
+        if (files.some(file => !format.accept.split(",").includes(file.type))) return setError(`Usa un archivo ${format.names}.`);
+        if (files.some(file => file.size > format.mb * 1024 * 1024)) return setError(`Cada archivo debe pesar como máximo ${format.mb} MB.`);
+        if (!filesOnly && [...attachments.map(item => item.file), ...files].reduce((sum, file) => sum + (file?.size ?? 0), 0) >= 32 * 1024 * 1024) {
+            return setError("Los archivos juntos deben pesar menos de 32 MB. Usa un enlace HTTPS para los archivos más grandes.");
+        }
         add(files.map(file => ({ id: crypto.randomUUID(), roleId: slot.id, type: "file", file, kind })));
     }
 
@@ -166,13 +175,13 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
                     </p>}
                 </div>
                 {capacity > 0 ? <>
-                    <input ref={inputRef} type="file" hidden accept={kind === "image" ? "image/png,image/jpeg,image/webp,image/avif,image/gif" : `${kind}/*`} multiple={slot.multiple} disabled={disabled}
+                    <input ref={inputRef} type="file" hidden accept={format.accept} multiple={slot.multiple} disabled={disabled}
                         onChange={event => { addFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
                     <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()}
                         className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/[.025] py-4 transition hover:border-brand hover:bg-brand/5 disabled:opacity-50 md:py-7">
                         <KindIcon size={26} className="text-brand" />
                         <span className="font-semibold">Subir {labels[kind]}</span>
-                        {kind === "image" && <span className="text-xs text-white/50">Hasta 20 MB por imagen</span>}
+                        <span className="text-xs text-white/50">{format.names} · Hasta {format.mb} MB</span>
                     </button>
                     <div>
                         <label className="mb-2 flex items-center gap-2 text-xs font-medium text-white/75" htmlFor="attachment-url"><Link2 size={15} />Desde una URL</label>

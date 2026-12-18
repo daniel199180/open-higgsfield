@@ -1,6 +1,6 @@
 import { IMAGE_CAPABILITIES_LIST } from "@/models/capabilities/image";
 import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
-import type { CustomFieldCapability, ModelCapabilities } from "@/models/capabilities/types";
+import type { CustomFieldCapability, MediaSlotCapability, ModelCapabilities } from "@/models/capabilities/types";
 import { expandApiMarketConnections, getConnectionForProvider, getStoredConnections, type ProviderConnection } from "@/lib/connection-store";
 import { listApiMarketTools } from "@/providers/api-market-client";
 import { OPENAI_EDIT_MODELS, OPENAI_IMAGE_SIZES } from "@/lib/openai-edit-models";
@@ -142,6 +142,46 @@ function openRouterHeaders(connection: ProviderConnection): Record<string, strin
     return headers;
 }
 
+// OpenRouter Models V2 uses { type, supported_inputs } alongside legacy strings.
+function modalityTypes(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap(item => {
+        const type = typeof item === "string" ? item : item?.type;
+        return typeof type === "string" ? [type.trim().toLowerCase()] : [];
+    });
+}
+
+function openRouterVideoSlots(id: string, model: Record<string, unknown>, inputs: Set<string>, required: string[], supported: Record<string, unknown>) {
+    const slots: MediaSlotCapability[] = [];
+    const imageInput = Array.isArray(model.input_modalities) && model.input_modalities.find(input => input?.type === "image");
+    const frameRoles = model.supported_frame_images === undefined ? imageInput?.supported_inputs?.role : model.supported_frame_images;
+    const frames = fieldOptions(frameRoles).filter(role => role === "first_frame" || role === "last_frame");
+    // Older catalogs omit the modalities for Seedance. Prefer explicit data when available.
+    const seedance = /seedance[-_.]?2(?:[.-]|$)/i.test(id) && !["image", "video", "audio"].some(kind => inputs.has(kind));
+    const video = inputs.has("video") || supported.reference_videos === true || seedance;
+    const audio = inputs.has("audio") || supported.reference_audio === true || seedance;
+    // A first/last frame by itself does not imply support for free reference images.
+    const imageLimit = numericField(supported.reference_images) ?? numericField(supported.input_references);
+    const image = supported.input_references === true || supported.reference_images === true || (imageLimit ?? 0) > 0 || seedance ||
+        (inputs.has("image") && (!frames.length || video || audio || /^(google\/veo-3\.1|alibaba\/happyhorse-1\.[01])$/.test(id)));
+    if (image) {
+        const maxItems = imageLimit ?? (id === "meta/muse-video-2" ? 20 : undefined);
+        slots.push({ id: "input_references", label: "Imágenes de referencia", kind: "image", multiple: true, type: "reference",
+            required: required.includes("image") && !frames.length, maxItems,
+            description: maxItems ? `Hasta ${maxItems} imágenes de referencia.` : undefined });
+    }
+    if (video) slots.push({ id: "reference_video", label: "Videos de referencia", kind: "video", multiple: true, type: "reference", required: required.includes("video") });
+    if (audio) slots.push({ id: "reference_audio", label: "Audio de referencia", kind: "audio", multiple: true, type: "reference", required: required.includes("audio") });
+    for (const role of new Set(frames)) {
+        slots.push({
+            id: role === "last_frame" ? "end_image" : "start_image",
+            label: role === "last_frame" ? "Último fotograma" : "Primer fotograma",
+            kind: "image", required: required.includes("image") && !image && frames.length === 1,
+        });
+    }
+    return slots;
+}
+
 async function openRouterModels(connection: ProviderConnection, mediaType: MediaType): Promise<ModelCapabilities[]> {
     const base = (connection.config.baseUrl || "https://openrouter.ai/api/v1").replace(/\/$/, "");
     const path = mediaType === "image" ? "/images/models" : "/videos/models";
@@ -153,6 +193,8 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
         const label = String(model.name ?? id);
         const supported = (model.supported_parameters ?? {}) as Record<string, unknown>;
         const architecture = (model.architecture ?? {}) as { input_modalities?: unknown[] };
+        const required = modalityTypes(model.required_input_modalities);
+        const inputs = new Set([...modalityTypes(architecture.input_modalities), ...modalityTypes(model.input_modalities), ...required]);
         if (mediaType === "image") {
             const customFields: CustomFieldCapability[] = [];
             const ratios = fieldOptions(supported.aspect_ratio);
@@ -175,7 +217,7 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
                 prompt_max: numericField(supported.prompt) ?? numericField(model.prompt_max),
                 // GPT Image and Nano Banana accept input references even when
                 // a provider catalog omits input_modalities for that endpoint.
-                media_slots: (architecture.input_modalities ?? []).includes("image") || isCarouselProviderModel("openrouter", id, String(model.name ?? ""))
+                media_slots: inputs.has("image") || isCarouselProviderModel("openrouter", id, String(model.name ?? ""))
                     ? [{ id: "input_references", label: "Imágenes de referencia", kind: "image", multiple: true, maxItems: numericField(supported.input_references) }] : [],
                 custom_fields: customFields,
                 sort_key: 7000 - index,
@@ -191,27 +233,6 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
         const resolutions = Array.isArray(model.supported_resolutions)
             ? model.supported_resolutions.filter((value): value is string => typeof value === "string")
             : [];
-        const modelText = `${id} ${label}`.toLowerCase();
-        const inputModalities = [
-            ...(Array.isArray(architecture.input_modalities) ? architecture.input_modalities : []),
-            ...(Array.isArray(model.input_modalities) ? model.input_modalities : []),
-        ].map((value) => String(value).toLowerCase());
-        // OpenRouter currently documents Seedance 2.x as the multimodal
-        // reference family. Keep metadata checks for future catalog entries.
-        const seedanceReferences = /seedance[-_.]?2(?:[.-]|$)/i.test(modelText);
-        const acceptsReferenceImages = seedanceReferences || supported.input_references === true || supported.reference_images === true;
-        const acceptsReferenceVideo = seedanceReferences || inputModalities.includes("video") || supported.reference_videos === true;
-        const acceptsReferenceAudio = seedanceReferences || inputModalities.includes("audio") || supported.reference_audio === true;
-        const referenceSlots = [
-            ...(acceptsReferenceImages ? [{ id: "input_references", label: "Imágenes de referencia", kind: "image" as const, multiple: true, type: "reference" }] : []),
-            ...(acceptsReferenceVideo ? [{ id: "reference_video", label: "Videos de referencia", kind: "video" as const, multiple: true, type: "reference" }] : []),
-            ...(acceptsReferenceAudio ? [{ id: "reference_audio", label: "Audio de referencia", kind: "audio" as const, multiple: true, type: "reference" }] : []),
-        ];
-        const frameSlots = (model.supported_frame_images as unknown[] | undefined)?.map((role) => ({
-            id: role === "last_frame" ? "end_image" : "start_image",
-            label: role === "last_frame" ? "Último fotograma" : "Primer fotograma",
-            kind: "image" as const,
-        })) ?? [];
         return baseCapability({
             id: runtimeId("openrouter", "video", connection.id, id),
             label,
@@ -226,7 +247,8 @@ async function openRouterModels(connection: ProviderConnection, mediaType: Media
             duration: durations.length ? { options: durations, default: durations[0] } : false,
             aspect_ratio: ratios.length ? { options: ratios.map((ratio) => [ratio, ratio] as [string, string]), default: [ratios[0], ratios[0]] } : false,
             resolution_variant: resolutions.length ? { options: resolutions, default: resolutions[0] } : false,
-            media_slots: [...frameSlots, ...referenceSlots],
+            prompt_required: !required.length || required.includes("text"),
+            media_slots: openRouterVideoSlots(id, model, inputs, required, supported),
             custom_fields: model.generate_audio ? [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: true }] : [],
             sort_key: 7000 - index,
         });
@@ -321,7 +343,8 @@ function apimartCapabilities(connection: ProviderConnection, mediaType: MediaTyp
     const ratios = fieldOptions(supported.aspect_ratio ?? model.aspect_ratios ?? declaredSizes)
         .filter(value => /^\d{1,2}:\d{1,2}$/.test(value));
     const resolutions = fieldOptions(supported.resolution ?? model.resolutions);
-    const inputModes = fieldOptions(supported.input_modalities ?? model.input_modalities).map((value) => value.toLowerCase());
+    const modalities = supported.input_modalities ?? model.input_modalities;
+    const inputModes = modalityTypes(Array.isArray(modalities) ? modalities : fieldOptions(modalities));
     const modelText = `${id} ${label}`.toLowerCase();
     const isGptImage2 = APIMART_GPT_IMAGE_2.test(modelText);
     // APIMart's model list is inconsistent across versions. Keep explicit

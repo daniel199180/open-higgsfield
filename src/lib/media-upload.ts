@@ -53,6 +53,7 @@ export async function processFileUpload(
     mimeType: string
 ): Promise<ResolvedMedia> {
     if (buffer.length > 30 * 1024 * 1024) throw new Error("ERR_MEDIA_TOO_LARGE");
+    if (mimeType === "audio/x-m4a") mimeType = "audio/mp4";
     const mp4 = buffer.subarray(4, 8).toString() === "ftyp";
     const webm = buffer.subarray(0, 4).toString("hex") === "1a45dfa3";
     const wav = buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WAVE";

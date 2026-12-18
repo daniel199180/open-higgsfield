@@ -260,18 +260,12 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             }));
         }
 
-        return videoModel.media_slots.map((slot) => ({
-            id: slot.id,
-            label: slot.label,
-            kind: slot.kind,
-            required: slot.required,
-            multiple: slot.multiple,
-        }));
+        return videoModel.media_slots;
     }, [videoModel, videoOverrides]);
 
     const chatSlot = chatReference && (mode === "video" ? videoModel.media_slots : imageUploadSlots).find(slot =>
         mode !== "carousel" && slot.kind === chatReference.turn.mediaType &&
-        (mode === "video" ? !attachments.some(a => a.roleId === slot.id) : !slotFiles[slot.id]?.length));
+        (mode === "video" ? attachments.filter(a => a.roleId === slot.id).length < (slot.multiple ? slot.maxItems ?? Infinity : 1) : !slotFiles[slot.id]?.length));
     const referenceError = chatReference && !chatSlot ? "Selecciona un modelo con una entrada libre para esta referencia o quítala para continuar." : "";
 
     function activateChat(chat: { id: string; title: string }, view: ChatView) {
@@ -856,7 +850,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 }
                 await addChat(body);
                 if (selectedBrand?.logoAssetId && !selectedCharacter) {
-                    const logoRole = videoRoleDescriptors.find((role) => role.kind === "image" && role.id !== chatSlot?.id && !attachments.some((item) => item.roleId === role.id));
+                    const logoRole = videoModel.media_slots.find(role => role.kind === "image" &&
+                        attachments.filter(item => item.roleId === role.id).length + Number(chatSlot?.id === role.id) < (role.multiple ? role.maxItems ?? Infinity : 1));
                     if (!logoRole && chatReference) throw new Error("No hay otra entrada disponible para el logo. Cambia el modelo o la selección de marca.");
                     if (logoRole) {
                         const logoResponse = await fetch(`/api/workflows/assets/${selectedBrand.logoAssetId}`, { cache: "no-store" });
@@ -868,7 +863,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 if (!res.ok) {
                     const json = await res.json().catch(() => ({}));
                     setApiError(json.error ?? "ERR_GENERIC");
-                    if (json.reference) setApiErrorDetail(generationError(json) ?? null);
+                    if (json.reference || (typeof json.error === "string" && !json.error.startsWith("ERR_"))) {
+                        setApiErrorDetail(generationError(json) ?? null);
+                    }
                 }
                 if (res.ok) showConversation();
                 await revalidateVideoTasks();
@@ -1330,7 +1327,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                     {videoSizes.length > 0 && <ControlChoices label="Tamaño del video" options={videoSizes.map(([label, id]) => [id, label])}
                                         selected={[videoSettings.size]} onSelect={size => setVideoSettings(s => ({ ...s, size }))} />}
                                     {videoRatios.length > 0 && <AspectRatioPill ratios={videoRatios.map(([label, id]) => [id, label])}
-                                        disabled={attachments.some(a => a.kind === "image") || chatReference?.turn.mediaType === "image"}
+                                        disabled={videoModel.media_slots.some(slot => slot.kind === "image" && slot.type !== "reference" &&
+                                            (attachments.some(a => a.roleId === slot.id) || chatSlot?.id === slot.id))}
                                         value={videoSettings.aspectRatio} onChange={aspectRatio => setVideoSettings(s => ({ ...s, aspectRatio }))} />}
                                     {videoModel.prompt_expansion && (
                                         <TogglePill

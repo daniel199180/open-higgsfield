@@ -174,9 +174,38 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
         assert.equal(result.status, "COMPLETED");
         assert.equal(mock.mock.callCount(), 1);
     });
-    await t.test("sends multiple image, video and audio references for Seedance", async (t) => {
+    await t.test("reads typed and legacy reference inputs without confusing frames or generated audio with references", async t => {
+        const { getDynamicCatalog } = await import("../src/providers/catalog");
+        const types = ["text", "image", "video", "audio"].map(type => ({ type }));
+        t.mock.method(globalThis, "fetch", async () => Response.json({ data: [
+            { id: "meta/muse-video-2", input_modalities: types, required_input_modalities: ["text"], supported_frame_images: [] },
+            { id: "test/mixed", input_modalities: types, supported_frame_images: ["first_frame", "last_frame"] },
+            { id: "test/legacy", architecture: { input_modalities: ["text", "video"] }, generate_audio: true },
+            { id: "test/frame", input_modalities: [{ type: "image", supported_inputs: { role: { values: ["first_frame"] } } }],
+                required_input_modalities: ["text", "image"] },
+            { id: "test/avatar", input_modalities: [{ type: "image" }, { type: "audio" }], required_input_modalities: ["image", "audio"] },
+            { id: "test/text", input_modalities: [null, { type: "text" }], generate_audio: true },
+            { id: "bytedance/seedance-2.5" },
+        ] }));
+        const [muse, mixed, legacy, frame, avatar, textOnly, seedance] = await getDynamicCatalog("video", "openrouter");
+        const references = ["input_references", "reference_video", "reference_audio"];
+        assert.deepEqual(muse.media_slots.map(slot => slot.id), references);
+        assert.ok(muse.media_slots.every(slot => slot.type === "reference" && slot.multiple && !slot.required));
+        assert.equal(muse.media_slots[0].maxItems, 20);
+        assert.deepEqual(mixed.media_slots.map(slot => slot.id), [...references, "start_image", "end_image"]);
+        assert.deepEqual(legacy.media_slots.map(slot => slot.id), ["reference_video"]);
+        assert.deepEqual(frame.media_slots.map(slot => slot.id), ["start_image"]);
+        assert.equal(frame.media_slots[0].required, true);
+        assert.equal(avatar.prompt_required, false);
+        assert.deepEqual(avatar.media_slots.filter(slot => slot.required).map(slot => slot.kind), ["image", "audio"]);
+        assert.deepEqual(textOnly.media_slots, []);
+        assert.deepEqual(seedance.media_slots.map(slot => slot.id), references);
+    });
+    for (const model of ["meta/muse-video-2", "bytedance/seedance-2.5"]) await t.test(`sends image, video and audio references for ${model}`, async (t) => {
         const mock = t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
             const payload = JSON.parse(options.body as string);
+            assert.equal(payload.model, model);
+            assert.equal(payload.frame_images, undefined);
             assert.deepEqual(payload.input_references, [
                 { type: "image_url", image_url: { url: "https://cdn.example/style.png" } },
                 { type: "image_url", image_url: { url: "https://cdn.example/character.png" } },
@@ -188,7 +217,7 @@ test("OpenRouter adapter: request contract, responses, safe failures and no retr
         const result = await provider.submit({
             ...request,
             mediaType: "video",
-            providerModelId: "bytedance/seedance-2.5",
+            providerModelId: model,
             params: { ...request.params, duration: "5", field_values: {} },
             media: {
                 reference_images: ["https://cdn.example/style.png", "https://cdn.example/character.png"],

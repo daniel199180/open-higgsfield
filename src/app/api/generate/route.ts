@@ -56,7 +56,8 @@ async function generate(req: NextRequest) {
     character = await workflowStore().read<Character>(`character:${id}`);
     if (!character || character.archivedAt) return NextResponse.json({ error: "El personaje ya no está disponible." }, { status: 404 });
     if (!caps.elements) {
-      const slot = caps.media_slots.find(item => item.kind === "image" && !form.has(`file_${item.id}`) && !form.has(`url_${item.id}`));
+      const slot = caps.media_slots.find(item => item.kind === "image" &&
+        form.getAll(`file_${item.id}`).length + form.getAll(`url_${item.id}`).length < (item.multiple ? item.maxItems ?? Infinity : 1));
       if (!slot) return NextResponse.json({ error: "Este modelo no dispone de una entrada libre para el personaje. Elige otro modelo o quita la imagen que ocupa esa entrada." }, { status: 400 });
       const { asset, data } = await readAsset(character.coverAssetId);
       form.append(`file_${slot.id}`, new File([new Uint8Array(data)], "character-cover.png", { type: asset.mime }));
@@ -103,10 +104,23 @@ async function generate(req: NextRequest) {
   const referenceVideoUrls: string[] = [];
   const referenceAudioUrls: string[] = [];
 
+  if (caps.provider === "openrouter" || caps.provider === "apimart") {
+    const used = caps.media_slots.filter(slot => form.has(`file_${slot.id}`) || form.has(`url_${slot.id}`));
+    if (used.some(slot => slot.type === "reference") && used.some(slot => slot.id === "start_image" || slot.id === "end_image")) {
+      return NextResponse.json({ error: "Elige fotogramas o archivos de referencia por separado para que el modelo use todos los adjuntos." }, { status: 400 });
+    }
+  }
+
   for (const slot of caps.media_slots) {
     const files = form.getAll(`file_${slot.id}`).filter((entry): entry is File => typeof entry !== "string" && entry.size > 0);
     const urls = form.getAll(`url_${slot.id}`).filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
     const entries: Array<{ file?: File; url?: string }> = [...files.map((file) => ({ file })), ...urls.map((url) => ({ url: url.trim() }))];
+    if (slot.maxItems !== undefined && entries.length > slot.maxItems) {
+      return NextResponse.json({ error: `El límite de «${slot.label}» es de ${slot.maxItems} archivos.` }, { status: 400 });
+    }
+    if (files.some(file => file.type && !file.type.startsWith(`${slot.kind}/`))) {
+      return NextResponse.json({ error: `El tipo de archivo no corresponde a «${slot.label}».` }, { status: 400 });
+    }
     const selectedEntries = slot.multiple ? entries : entries.slice(0, 1);
     const resolvedUrls: string[] = [];
 
@@ -144,7 +158,7 @@ async function generate(req: NextRequest) {
         else images[slot.id] = resolvedUrls[0];
       }
     } else if (slot.required) {
-      return NextResponse.json({ error: `Missing required attachment: ${slot.label}` }, { status: 400 });
+      return NextResponse.json({ error: `Falta el adjunto obligatorio «${slot.label}».` }, { status: 400 });
     }
   }
 

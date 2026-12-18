@@ -42,6 +42,13 @@ test("provider references are private by default and served only through expirin
 
         const { GET, HEAD } = await import("../src/app/api/provider-input/[filename]/route");
         const { default: proxy } = await import("../src/proxy");
+        for (const mime of ["audio/webm", "video/webm", "audio/wav", "video/mp4"]) {
+            const reference = new URL(await publishProviderInput(source, mime));
+            const request = new NextRequest(reference);
+            assert.equal((await proxy(request)).status, 200);
+            const response = await GET(request, { params: Promise.resolve({ filename: reference.pathname.split("/").at(-1)! }) });
+            assert.equal(response.headers.get("content-type"), mime);
+        }
         const context = { params: Promise.resolve({ filename }) };
         const entry = await proxy(new NextRequest(signed));
         assert.equal(entry.status, 200, "the auth proxy permits only signed-media reads to reach the route");

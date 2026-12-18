@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone",
   agentRules: false,
   poweredByHeader: false,
+  // Proxy clones multipart bodies before the API checks its own 32 MiB limit.
+  // Keep one extra byte so an oversized chunked request can be rejected.
+  experimental: { proxyClientMaxBodySize: 32 * 1024 * 1024 + 1 },
   async redirects() {
     return ["en", "pt-BR"].map(locale => ({
       source: `/${locale}/:path*`,

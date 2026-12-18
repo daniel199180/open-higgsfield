@@ -208,6 +208,26 @@ test("single-admin setup, encrypted connections and security boundaries", async 
         assert.equal(submitted, 1);
         assert.equal((await generationEndpoint(request("different-input"), handler)).status, 409);
     });
+    await t.test("a video receipt recovers the response only for the authenticated request and route", async () => {
+        const { generationEndpoint, generationReceipt } = await import("../src/lib/generation-request");
+        const { NextResponse } = await import("next/server");
+        const url = "http://localhost:3000/api/generate";
+        const headers = { origin: "http://localhost:3000", cookie: `${auth.COOKIE_NAME}=${session}`, "idempotency-key": crypto.randomUUID() };
+        const receipt = () => generationReceipt(new NextRequest(url, { headers }));
+        assert.equal((await receipt()).status, 404);
+        const truncated = new NextRequest(url, { method: "POST", headers: { ...headers, "content-length": "999" }, body: "partial" });
+        assert.equal((await generationEndpoint(truncated, async () => assert.fail("incomplete upload was forwarded"))).status, 400);
+        assert.equal((await receipt()).status, 404);
+        const post = new NextRequest(url, { method: "POST", headers, body: "video" });
+        const result = await generationEndpoint(post, async () => {
+            assert.equal((await receipt()).status, 202);
+            return NextResponse.json({ task_id: "video-test" });
+        });
+        assert.equal(result.status, 200);
+        assert.deepEqual(await (await receipt()).json(), { task_id: "video-test" });
+        assert.equal((await generationReceipt(new NextRequest(url, { headers: { ...headers, cookie: "" } }))).status, 401);
+        assert.equal((await generationReceipt(new NextRequest(url + "-image", { headers }))).status, 404);
+    });
     await t.test("private media addresses are rejected including IPv4-mapped IPv6", async () => {
         const { assertSafeRemoteUrl } = await import("../src/lib/safe-url");
         for (const url of ["http://127.0.0.1/", "http://169.254.169.254/", "http://10.0.0.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "file:///etc/passwd"]) await assert.rejects(assertSafeRemoteUrl(url));

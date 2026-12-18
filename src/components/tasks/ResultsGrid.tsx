@@ -188,15 +188,18 @@ function VideoResultCard({
     onLightbox: (urls: string[], index: number, modelId?: string, prompt?: string) => void;
     t: ReturnType<typeof useTranslations<"tasks">>;
 }) {
-    const [status, setStatus] = useState(task.status ?? task.freepik_status ?? "CREATED");
-    const [videoUrls, setVideoUrls] = useState<string[]>(task.video_urls ?? []);
-    const [hasDownload, setHasDownload] = useState(!!task.video_path);
-    const [errorMsg, setErrorMsg] = useState(task.error_message ?? "");
+    // useVideoTasks already refreshes all active jobs in one request. One long-lived
+    // stream per card can exhaust the browser's connections and block the next upload.
+    const [recovered, setRecovered] = useState(false);
+    const [recoveryError, setRecoveryError] = useState("");
+    const status = recovered ? "COMPLETED" : task.status ?? task.freepik_status ?? "CREATED";
+    const videoUrls = task.video_urls ?? [];
+    const hasDownload = recovered || Boolean(task.video_path);
+    const errorMsg = recoveryError || task.error_message || task.events?.at(-1)?.message;
     const [recovering, setRecovering] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     const [muted, setMuted] = useState(true);
     const videoRef = useRef<HTMLVideoElement>(null);
-    const isDone = useRef(["COMPLETED", "FAILED", "ERROR", "CANCELLED"].includes(task.status ?? task.freepik_status ?? ""));
     const modelLabel = VIDEO_CAPABILITIES[task.model_id]?.label ?? task.model_id;
 
     async function recoverVideo() {
@@ -205,52 +208,22 @@ function VideoResultCard({
             const response = await fetch(`/api/tasks/${task.task_id}/recover`, { method: "POST" });
             const body = await response.json();
             if (!response.ok) throw new Error(body.error ?? "No se pudo recuperar el video.");
-            setStatus("COMPLETED");
-            setHasDownload(true);
-            setErrorMsg("");
+            setRecovered(true);
+            setRecoveryError("");
             void revalidateVideoTasks();
         } catch (error) {
-            setErrorMsg(error instanceof Error ? error.message : "No se pudo recuperar el video.");
+            setRecoveryError(error instanceof Error ? error.message : "No se pudo recuperar el video.");
         } finally { setRecovering(false); }
     }
 
-    useEffect(() => {
-        if (isDone.current) return;
-        const es = new EventSource(`/api/events/${task.task_id}`);
-        const timer: ReturnType<typeof setInterval> = setInterval(() => {
-            if (!isDone.current) setElapsed((prev) => prev + 1);
-        }, 1000);
-
-        es.onmessage = (e) => {
-            const event: TaskEvent = JSON.parse(e.data);
-            if (event.type === "status") {
-                setStatus(event.status ?? "IN_PROGRESS");
-                if (event.elapsed !== undefined) setElapsed(event.elapsed);
-            } else if (event.type === "completed") {
-                setStatus("COMPLETED");
-                if (event.video_urls) setVideoUrls(event.video_urls);
-                if (event.has_download) setHasDownload(true);
-                isDone.current = true;
-                es.close();
-                if (timer) clearInterval(timer);
-            } else if (event.type === "failed" || event.type === "error" || event.type === "timeout") {
-                setStatus(event.status ?? "FAILED");
-                setErrorMsg(event.message ?? "Falló la generación");
-                isDone.current = true;
-                es.close();
-                if (timer) clearInterval(timer);
-            }
-        };
-
-        es.onerror = () => { };
-
-        return () => {
-            es.close();
-            clearInterval(timer);
-        };
-    }, [task.task_id]);
-
     const isProcessing = ["CREATED", "IN_PROGRESS"].includes(status);
+    useEffect(() => {
+        if (!isProcessing) return;
+        const started = Date.parse(task.created_at) || Date.now();
+        const timer = setInterval(() => setElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000))), 1000);
+        return () => clearInterval(timer);
+    }, [isProcessing, task.created_at]);
+
     const isCompleted = status === "COMPLETED";
     const isFailed = ["FAILED", "ERROR", "CANCELLED"].includes(status);
 

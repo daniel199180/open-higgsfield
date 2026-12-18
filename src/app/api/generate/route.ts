@@ -2,7 +2,7 @@ import { OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
 import { generationChatInput } from "@/lib/generation-chat-input";
 import { originalGenerationPrompt } from "@/lib/prompt-history";
-import { generationEndpoint } from "@/lib/generation-request";
+import { generationEndpoint, generationReceipt } from "@/lib/generation-request";
 import { NextRequest, NextResponse } from "next/server";
 import { getVideoAdapter } from "@/models/adapters/video";
 import { findCapability } from "@/providers/catalog";
@@ -23,12 +23,17 @@ import { publishProviderInput } from "@/lib/provider-input";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
+export async function GET(req: NextRequest) {
+  return generationReceipt(req);
+}
+
 export async function POST(req: NextRequest) {
   return generationEndpoint(req, generate);
 }
 async function generate(req: NextRequest) {
     const denied = await requireAdminRequest(); if (denied) return denied;
-  const form = await req.formData();
+  const form = await req.formData().catch(() => null);
+  if (!form) return NextResponse.json({ error: "No se pudo leer la carga. Vuelve a adjuntar el archivo. No se solicitó la generación." }, { status: 400 });
   let companyId: string | undefined;
   try { companyId = await requireCompany(String(form.get("company_id") ?? "") || undefined); }
   catch (error) { return NextResponse.json({ error: error instanceof WorkflowError ? error.message : "Carpeta inválida." }, { status: error instanceof WorkflowError ? error.status : 400 }); }

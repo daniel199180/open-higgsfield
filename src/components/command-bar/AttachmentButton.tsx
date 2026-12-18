@@ -119,14 +119,28 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
         }
     }
 
-    function addFiles(files: File[]) {
+    async function addFiles(files: File[]) {
         if (files.some(file => !file.size || !file.type.startsWith(`${kind}/`))) return setError(`Elige un archivo de ${labels[kind]} válido.`);
         if (files.some(file => !format.accept.split(",").includes(file.type))) return setError(`Usa un archivo ${format.names}.`);
         if (files.some(file => file.size > format.mb * 1024 * 1024)) return setError(`Cada archivo debe pesar como máximo ${format.mb} MB.`);
         if (!filesOnly && [...attachments.map(item => item.file), ...files].reduce((sum, file) => sum + (file?.size ?? 0), 0) >= 32 * 1024 * 1024) {
             return setError("Los archivos juntos deben pesar menos de 32 MB. Usa un enlace HTTPS para los archivos más grandes.");
         }
-        add(files.map(file => ({ id: crypto.randomUUID(), roleId: slot.id, type: "file", file, kind })));
+        if (kind === "video") {
+            // Read picker-backed files before resetting the input or unmounting the dialog.
+            await run(async signal => {
+                const copies: File[] = [];
+                for (const file of files) {
+                    if (signal.aborted) return;
+                    const bytes = await file.arrayBuffer().catch(() => null);
+                    if (!bytes || bytes.byteLength !== file.size) throw new Error("No se pudo leer el video completo. Guárdalo en el dispositivo y vuelve a adjuntarlo.");
+                    copies.push(new File([bytes], file.name, { type: file.type, lastModified: file.lastModified }));
+                }
+                if (!signal.aborted) add(copies.map(file => ({ id: crypto.randomUUID(), roleId: slot.id, type: "file", file, kind })));
+            });
+        } else {
+            add(files.map(file => ({ id: crypto.randomUUID(), roleId: slot.id, type: "file", file, kind })));
+        }
     }
 
     async function run(action: (signal: AbortSignal) => Promise<void>) {
@@ -176,7 +190,11 @@ function AttachmentForm({ slots, attachments, onAttachmentsChange, filesOnly, pe
                 </div>
                 {capacity > 0 ? <>
                     <input ref={inputRef} type="file" hidden accept={format.accept} multiple={slot.multiple} disabled={disabled}
-                        onChange={event => { addFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+                        onChange={async event => {
+                            const input = event.currentTarget;
+                            await addFiles(Array.from(input.files ?? []));
+                            input.value = "";
+                        }} />
                     <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()}
                         className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 bg-white/[.025] py-4 transition hover:border-brand hover:bg-brand/5 disabled:opacity-50 md:py-7">
                         <KindIcon size={26} className="text-brand" />

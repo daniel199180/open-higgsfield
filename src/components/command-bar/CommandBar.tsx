@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
+import { submitVideo } from "@/lib/submit-video";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { useForm, useWatch } from "react-hook-form";
@@ -863,16 +864,17 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         body.append(`file_${logoRole.id}`, await logoResponse.blob(), "brand-logo.png");
                     }
                 }
-                const res = await fetch("/api/generate", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
-                if (!res.ok) {
-                    const json = await res.json().catch(() => ({}));
+                const json = await submitVideo(body, progress => setPendingGeneration(current => current ? { ...current, progress } : current));
+                if (json.task_id) {
+                    showConversation();
+                } else {
                     setApiError(json.error ?? "ERR_GENERIC");
                     if (json.reference || (typeof json.error === "string" && !json.error.startsWith("ERR_"))) {
                         setApiErrorDetail(generationError(json) ?? null);
                     }
                 }
-                if (res.ok) showConversation();
-                await revalidateVideoTasks();
+                // A gallery refresh failure must not make an accepted submission look unsuccessful.
+                void revalidateVideoTasks().catch(() => {});
             } else {
                 const variants = selectedImageFormats.slice(1)
                     .map((ratio) => [ratio, imageRatios.find(([value]) => value === ratio)?.[1] ?? ratio] as const);
@@ -960,7 +962,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 setImageRequests(requests => requests.filter(request => request.id !== imageRequestId));
             }
         } catch (error) {
-            const message = error instanceof Error ? error.message : "";
+            const message = error instanceof TypeError && /load failed|failed to fetch|networkerror/i.test(error.message)
+                ? "" : error instanceof Error ? error.message : "";
             if (imageRequestId) {
                 const detail = /^ERR_[A-Z0-9_]+$/.test(message) && tErrors.has(message as never)
                     ? tErrors(message, { max: imageModel.prompt_max ?? 10000 }) : message;

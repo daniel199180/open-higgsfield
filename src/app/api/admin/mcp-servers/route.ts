@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authorizeRequest, limitRequest, readJsonBody, securityError } from "@/lib/api-security";
 import { getStoredConnection } from "@/lib/connection-store";
 import { createMcpServer, deleteMcpServer, listMcpServers, updateMcpServer } from "@/lib/mcp-server-store";
-import { findCapability } from "@/providers/catalog";
+import { mcpModels } from "@/lib/mcp-models";
 import { recordSecurityEvent } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
@@ -15,27 +15,36 @@ const serverSchema = z.object({
     description: z.string().trim().max(300).default(""),
     sharedLibrary: z.boolean().default(false),
     enabled: z.boolean().default(true),
-    connectionId: z.string().uuid(),
+    connectionId: z.string().refine(id => id === "all" || z.uuid().safeParse(id).success).optional(),
+    modelAccess: z.enum(["all", "selected"]).optional(),
     imageModelIds: z.array(z.string().min(1).max(500)).max(50).default([]),
     videoModelIds: z.array(z.string().min(1).max(500)).max(50).default([]),
     rotateToken: z.boolean().optional(),
-}).strict();
+}).strict().transform(input => ({
+    ...input,
+    // New servers follow the catalog. An incomplete legacy edit must never broaden permissions.
+    connectionId: input.connectionId ?? (input.id ? "" : "all"),
+    modelAccess: input.modelAccess ?? (input.id || input.imageModelIds.length || input.videoModelIds.length ? "selected" as const : "all" as const),
+}));
 
 async function validateSelection(input: z.infer<typeof serverSchema>) {
-    if (!input.imageModelIds.length && !input.videoModelIds.length) throw new Error("ERR_MCP_MODELS_REQUIRED");
-    if (new Set(input.imageModelIds).size !== input.imageModelIds.length || new Set(input.videoModelIds).size !== input.videoModelIds.length) {
-        throw new Error("ERR_MCP_MODELS_INVALID");
+    const hasSelection = input.imageModelIds.length + input.videoModelIds.length > 0;
+    if (input.connectionId !== "all") {
+        const connection = await getStoredConnection(input.connectionId);
+        if (!connection?.enabled) throw new Error("ERR_MCP_CONNECTION_INVALID");
     }
-    const connection = await getStoredConnection(input.connectionId);
-    if (!connection?.enabled) throw new Error("ERR_MCP_CONNECTION_INVALID");
-    const selections = await Promise.all([
-        ...input.imageModelIds.map(async (id) => ({ mediaType: "image" as const, capability: await findCapability("image", id) })),
-        ...input.videoModelIds.map(async (id) => ({ mediaType: "video" as const, capability: await findCapability("video", id) })),
-    ]);
-    for (const selected of selections) {
-        const capability = selected.capability;
-        if (!capability || capability.provider !== connection.provider) throw new Error("ERR_MCP_MODELS_INVALID");
+    if (input.modelAccess === "all") {
+        if (hasSelection) throw new Error("ERR_MCP_MODELS_INVALID");
+        return;
     }
+    if (input.connectionId === "all" || !hasSelection) throw new Error("ERR_MCP_MODELS_INVALID");
+    await Promise.all((["image", "video"] as const).map(async type => {
+        const ids = type === "image" ? input.imageModelIds : input.videoModelIds;
+        if (!ids.length) return;
+        if (new Set(ids).size !== ids.length || (await mcpModels(input, type)).length !== ids.length) {
+            throw new Error("ERR_MCP_MODELS_INVALID");
+        }
+    }));
 }
 
 export async function GET(req: NextRequest) {

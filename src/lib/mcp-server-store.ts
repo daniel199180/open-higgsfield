@@ -9,6 +9,8 @@ export interface McpServerConfig {
     description: string;
     enabled: boolean;
     connectionId: string;
+    /** Missing on legacy servers, which must keep their explicit allowlists. */
+    modelAccess?: "all" | "selected";
     sharedLibrary?: boolean;
     imageModelIds: string[];
     videoModelIds: string[];
@@ -56,15 +58,9 @@ export async function getMcpServer(id: string): Promise<McpServerConfig | undefi
     return (await readStore()).servers.find((server) => server.id === id);
 }
 
-export async function createMcpServer(input: {
-    name: string;
-    description: string;
-    enabled: boolean;
-    connectionId: string;
-    sharedLibrary?: boolean;
-    imageModelIds: string[];
-    videoModelIds: string[];
-}): Promise<{ server: PublicMcpServerConfig; token: string }> {
+type ServerInput = Omit<PublicMcpServerConfig, "id" | "createdAt" | "updatedAt" | "lastUsedAt">;
+
+export async function createMcpServer(input: ServerInput): Promise<{ server: PublicMcpServerConfig; token: string }> {
     return withSecurityLock("mcp-servers", async () => {
         const store = await readStore();
         const token = createToken();
@@ -82,16 +78,7 @@ export async function createMcpServer(input: {
     });
 }
 
-export async function updateMcpServer(id: string, input: {
-    name: string;
-    description: string;
-    enabled: boolean;
-    connectionId: string;
-    sharedLibrary?: boolean;
-    imageModelIds: string[];
-    videoModelIds: string[];
-    rotateToken?: boolean;
-}): Promise<{ server: PublicMcpServerConfig; token?: string }> {
+export async function updateMcpServer(id: string, input: ServerInput & { rotateToken?: boolean }): Promise<{ server: PublicMcpServerConfig; token?: string }> {
     return withSecurityLock("mcp-servers", async () => {
         const store = await readStore();
         const index = store.servers.findIndex((server) => server.id === id);

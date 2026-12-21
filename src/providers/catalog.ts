@@ -490,23 +490,23 @@ export function openAIImageCapabilities(connection: ProviderConnection, ids: str
     }));
 }
 
-async function providerConnections(provider: "openai" | "openrouter" | "higgsfield" | "api-market" | "apimart" | "openuncensored"): Promise<ProviderConnection[]> {
+async function providerConnections(provider: "openai" | "openrouter" | "higgsfield" | "api-market" | "apimart" | "openuncensored", connectionId?: string): Promise<ProviderConnection[]> {
     const stored = await getStoredConnections(provider);
     const env = await getConnectionForProvider(provider);
     if (env && !stored.some((connection) => connection.id === env.id)) stored.push(env);
-    const active = stored.filter((connection) => connection.enabled);
+    const active = stored.filter((connection) => connection.enabled && (!connectionId || connection.id === connectionId));
     return provider === "api-market" ? expandApiMarketConnections(active) : active;
 }
 
-export async function getDynamicCatalog(mediaType: MediaType, providerFilter?: ProviderId): Promise<ModelCapabilities[]> {
+export async function getDynamicCatalog(mediaType: MediaType, providerFilter?: ProviderId, connectionId?: string): Promise<ModelCapabilities[]> {
     const result: ModelCapabilities[] = [];
     const [openrouterConnections, higgsfieldConnections, marketConnections, apimartConnections, openUncensoredConnections, openAIConnections] = await Promise.all([
-        providerFilter && providerFilter !== "openrouter" ? Promise.resolve([]) : providerConnections("openrouter"),
-        providerFilter && providerFilter !== "higgsfield" ? Promise.resolve([]) : providerConnections("higgsfield"),
-        providerFilter && providerFilter !== "api-market" ? Promise.resolve([]) : providerConnections("api-market"),
-        providerFilter && providerFilter !== "apimart" ? Promise.resolve([]) : providerConnections("apimart"),
-        providerFilter && providerFilter !== "openuncensored" ? Promise.resolve([]) : providerConnections("openuncensored"),
-        mediaType !== "image" || (providerFilter && providerFilter !== "openai") ? Promise.resolve([]) : providerConnections("openai"),
+        providerFilter && providerFilter !== "openrouter" ? Promise.resolve([]) : providerConnections("openrouter", connectionId),
+        providerFilter && providerFilter !== "higgsfield" ? Promise.resolve([]) : providerConnections("higgsfield", connectionId),
+        providerFilter && providerFilter !== "api-market" ? Promise.resolve([]) : providerConnections("api-market", connectionId),
+        providerFilter && providerFilter !== "apimart" ? Promise.resolve([]) : providerConnections("apimart", connectionId),
+        providerFilter && providerFilter !== "openuncensored" ? Promise.resolve([]) : providerConnections("openuncensored", connectionId),
+        mediaType !== "image" || (providerFilter && providerFilter !== "openai") ? Promise.resolve([]) : providerConnections("openai", connectionId),
     ]);
     const [openrouter, higgsfield, apiMarket, apimart, openuncensored, openai] = await Promise.all([
         Promise.all(openrouterConnections.map((connection) => cachedCatalog(connection, mediaType, () => openRouterModels(connection, mediaType)))),

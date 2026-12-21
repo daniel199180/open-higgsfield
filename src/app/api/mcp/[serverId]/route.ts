@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateMcpServer, touchMcpServer, type McpServerConfig } from "@/lib/mcp-server-store";
 import { bearerToken, imagePreviewContent, signedMediaUrl, taskBelongsToServer, taskMediaPaths } from "@/lib/mcp-runtime";
 import { applyLibrary, callLibrary, libraryTools } from "@/lib/mcp-library";
-import { findCapability } from "@/providers/catalog";
+import { describeModel, mcpModels, supportsMedia } from "@/lib/mcp-models";
 import { submitGeneration } from "@/lib/generation-service";
 import { getTask, initStore } from "@/lib/task-store";
 import { assertSafeRemoteUrl } from "@/lib/safe-url";
@@ -22,7 +22,7 @@ type RpcRequest = { jsonrpc?: string; id?: RpcId; method?: string; params?: unkn
 const generationSchema = z.object({
     character_id: z.uuid().optional(),
     design_system_id: z.uuid().optional(),
-    model: z.string().min(1).max(500).optional(),
+    model: z.string().trim().min(1).max(2000).optional(),
     prompt: z.string().trim().min(1).max(20000),
     negative_prompt: z.string().max(10000).optional(),
     aspect_ratio: z.string().max(30).optional(),
@@ -47,18 +47,38 @@ function textResult(value: unknown, isError = false) {
     return { content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) };
 }
 
-function modelDescription(capability: ModelCapabilities): string {
-    return `${capability.label} (${capability.group})`;
+const listSchema = z.strictObject({
+    type: z.enum(["image", "video"]).optional(),
+    query: z.string().trim().max(120).optional(),
+    offset: z.number().int().nonnegative().optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+});
+
+async function listModels(server: McpServerConfig, raw: unknown) {
+    const parsed = listSchema.safeParse(raw ?? {});
+    if (!parsed.success) return textResult("Usa type image o video, query opcional y limit entre 1 y 50.", true);
+    const { type, query, offset = 0, limit = 20 } = parsed.data;
+    const types = type ? [type] : ["image", "video"] as const;
+    const groups = await Promise.all(types.map(async kind =>
+        (await mcpModels(server, kind)).map(model => describeModel(model, kind))));
+    const search = query?.toLowerCase();
+    const matches = groups.flat().filter(item => !search ||
+        [item.id, item.name, item.provider, item.alias].some(value => value?.toLowerCase().includes(search)));
+    return textResult({ total: matches.length, models: matches.slice(offset, offset + limit),
+        next_offset: offset + limit < matches.length ? offset + limit : null });
 }
 
-async function generationTool(server: McpServerConfig, mediaType: "image" | "video") {
+function generationTool(server: McpServerConfig, mediaType: "image" | "video") {
     const ids = mediaType === "image" ? server.imageModelIds : server.videoModelIds;
-    const models = (await Promise.all(ids.map((id) => findCapability(mediaType, id)))).filter((item): item is ModelCapabilities => Boolean(item));
+    const automatic = server.modelAccess === "all";
     const properties: Record<string, unknown> = {
         character_id: { type: "string", format: "uuid", description: "Personaje de list_characters." },
         design_system_id: { type: "string", format: "uuid", description: "Marca de list_design_systems." },
         prompt: { type: "string", description: "Descripción de lo que se debe generar." },
-        model: { type: "string", enum: models.map((model) => model.id), description: models.map((model) => `${model.id}: ${modelDescription(model)}`).join(" | ") },
+        model: { type: "string", ...(!automatic ? { enum: ids } : {}),
+            description: automatic
+                ? "Usa el id de list_models o el alias si es único. Al omitirlo se usa el primer modelo compatible del catálogo autorizado."
+                : "Usa el id autorizado que entrega list_models." },
         negative_prompt: { type: "string", description: "Elementos que deben evitarse." },
         aspect_ratio: { type: "string", description: "Relación de aspecto, por ejemplo 1:1, 16:9 o 9:16." },
         resolution: { type: "string", description: "Resolución admitida por el modelo." },
@@ -74,14 +94,19 @@ async function generationTool(server: McpServerConfig, mediaType: "image" | "vid
     return {
         name: mediaType === "image" ? "generate_image" : "generate_video",
         description: `Crea ${mediaType === "image" ? "una imagen" : "un video"} con uno de los modelos autorizados en ${server.name}. Devuelve un task_id para consultar con get_generation.`,
-        inputSchema: { type: "object", properties, required: models.length === 1 ? ["prompt"] : ["prompt", "model"], additionalProperties: false },
+        inputSchema: { type: "object", properties, required: automatic || ids.length === 1 ? ["prompt"] : ["prompt", "model"], additionalProperties: false },
     };
 }
 
-async function listTools(server: McpServerConfig) {
-    const tools: unknown[] = [];
-    if (server.imageModelIds.length) tools.push(await generationTool(server, "image"));
-    if (server.videoModelIds.length) tools.push(await generationTool(server, "video"));
+function listTools(server: McpServerConfig) {
+    const tools: unknown[] = [{
+        name: "list_models",
+        description: "Consulta los modelos autorizados sin generar ni cobrar. Filtra por type (image o video) y query. Usa next_offset como offset para ver más resultados.",
+        annotations: { readOnlyHint: true },
+        inputSchema: z.toJSONSchema(listSchema, { target: "draft-7" }),
+    }];
+    if (supportsMedia(server, "image")) tools.push(generationTool(server, "image"));
+    if (supportsMedia(server, "video")) tools.push(generationTool(server, "video"));
     tools.push({
         name: "get_generation",
         description: "Consulta el estado y obtiene los archivos de una generación iniciada por este MCP.",
@@ -98,15 +123,53 @@ async function validateRemoteUrls(values: Array<string | undefined>) {
     }
 }
 
+function compatible(model: ModelCapabilities, input: z.infer<typeof generationSchema>, mediaType: "image" | "video") {
+    const references = Number(!!input.input_image_url) + (input.reference_image_urls?.length ?? 0);
+    const images = model.media_slots.filter(slot => slot.kind === "image");
+    if (references > 0 && !images.some(slot => (slot.maxItems ?? (slot.multiple ? Infinity : 1)) >= references)) return false;
+    if (input.character_id && !images.some(slot => mediaType === "image" || slot.multiple || slot.type === "reference")) return false;
+    if (model.media_slots.some(slot => slot.required && (slot.kind !== "image" || (!references && !input.character_id)))) return false;
+    if (input.prompt.length > (model.prompt_max ?? 20000)) return false;
+    const fields = model.custom_fields ?? [];
+    const ratios = model.aspect_ratio && model.aspect_ratio.options?.map(pair => pair[1]);
+    const resolutions = model.resolution_variant && model.resolution_variant.options;
+    const durations = model.duration && model.duration.options;
+    const options = (key: string) => fields.find(field => field.id === key)?.options;
+    const accepts = (values: string[] | undefined, value: string | number | undefined) =>
+        value === undefined || !values?.length || values.includes(String(value));
+    return accepts(ratios || options("aspect_ratio"), input.aspect_ratio)
+        && accepts(resolutions || options("resolution"), input.resolution)
+        && accepts(durations || undefined, input.duration)
+        && (!input.generate_audio || fields.some(field => field.id === "generate_audio"))
+        && Object.entries(input.parameters ?? {}).every(([key, value]) => {
+            const field = fields.find(field => field.id === key);
+            if (!field) return model.provider === "api-market";
+            if (typeof value === "number" && (value < (field.minimum ?? -Infinity) || value > (field.maximum ?? Infinity))) return false;
+            return accepts(field.options, String(value));
+        });
+}
+
 async function submit(server: McpServerConfig, mediaType: "image" | "video", raw: unknown) {
     const parsed = generationSchema.safeParse(raw);
     if (!parsed.success) return textResult("Parámetros inválidos: revisa prompt, modelo y URLs.", true);
     const input = parsed.data;
-    const allowed = mediaType === "image" ? server.imageModelIds : server.videoModelIds;
-    const modelId = input.model || (allowed.length === 1 ? allowed[0] : "");
-    if (!allowed.includes(modelId)) return textResult("El modelo no está autorizado en este MCP.", true);
-    const capability = await findCapability(mediaType, modelId);
-    if (!capability) return textResult("El modelo seleccionado ya no está disponible.", true);
+    const models = await mcpModels(server, mediaType);
+    if (!models.length) return textResult("No hay modelos disponibles de este tipo. Revisa las conexiones activas del MCP.", true);
+    const exact = models.find(item => item.id === input.model);
+    let capability: ModelCapabilities | undefined = exact;
+    if (input.model && !exact) {
+        const matches = models.filter(item => item.provider_model_id === input.model);
+        if (matches.length > 1) return textResult("Varias conexiones ofrecen ese modelo. Usa el id completo de list_models.", true);
+        capability = matches[0];
+        if (!capability) return textResult("Modelo no autorizado o no disponible. Consulta list_models.", true);
+    }
+    if (!input.model) {
+        if (server.modelAccess !== "all" && (mediaType === "image" ? server.imageModelIds : server.videoModelIds).length !== 1)
+            return textResult("Usa list_models para elegir uno de los modelos de este MCP restringido.", true);
+        capability = server.modelAccess === "all" ? models.find(model => compatible(model, input, mediaType)) : models[0];
+    }
+    if (!capability) return textResult("No hay un modelo compatible con estas opciones. Consulta list_models.", true);
+    const modelId = capability.id;
     if (input.prompt.length > (capability.prompt_max ?? 20000)) return textResult("El prompt supera el límite del modelo.", true);
     try { await validateRemoteUrls([input.input_image_url, ...(input.reference_image_urls ?? [])]); }
     catch (error) { return textResult(error instanceof Error ? error.message : "URL de referencia inválida.", true); }
@@ -120,7 +183,7 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
         duration: input.duration === undefined ? undefined : String(input.duration),
         seed: input.seed,
         generate_audio: input.generate_audio,
-        field_values: input.parameters,
+        field_values: { ...input.parameters, ...(input.generate_audio === undefined ? {} : { generate_audio: input.generate_audio }) },
     };
     const firstImageSlot = capability.media_slots.find((slot) => slot.kind === "image" && !slot.multiple && slot.type !== "reference");
     const media: CanonicalMediaInputs = {
@@ -131,7 +194,7 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
     catch { return textResult("Revisa los identificadores, el límite de texto y las referencias admitidas por el modelo. No se solicitó la generación.",true); }
     try {
         const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: { mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id } });
-        return textResult({ task_id: taskId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
+        return textResult({ task_id: taskId, model: modelId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
     } catch (error) { return textResult(publicErrorMessage(error), true); }
 }
 
@@ -165,20 +228,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
     if (message.method === "initialize") return response(message.id, {
         protocolVersion: "2025-06-18",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: server.name, version: "1.1.0", description: server.description || undefined },
+        serverInfo: { name: server.name, version: "1.2.0", description: server.description || undefined },
     });
     if (message.method === "notifications/initialized") return new NextResponse(null, { status: 202 });
     if (message.method === "ping") return response(message.id, {});
-    if (message.method === "tools/list") return response(message.id, { tools: await listTools(server) });
+    if (message.method === "tools/list") return response(message.id, { tools: listTools(server) });
     if (message.method === "tools/call") {
         const call = z.object({ name: z.string(), arguments: z.unknown().optional() }).safeParse(message.params);
         if (!call.success) return rpcError(message.id, -32602, "Parámetros inválidos.");
+        if (call.data.name === "list_models") return response(message.id, await listModels(server, call.data.arguments));
         if (libraryTools.some(tool=>tool.name===call.data.name)) {
             try { return response(message.id,textResult(await callLibrary(server,call.data.name,call.data.arguments))); }
             catch (error) { return response(message.id,textResult(error instanceof z.ZodError ? "Datos inválidos. Revisa los campos de la herramienta." : "No se pudo acceder a la biblioteca. Verifica permisos, referencias y límites.",true)); }
         }
-        if (call.data.name === "generate_image" && server.imageModelIds.length) return response(message.id, await submit(server, "image", call.data.arguments));
-        if (call.data.name === "generate_video" && server.videoModelIds.length) return response(message.id, await submit(server, "video", call.data.arguments));
+        if (call.data.name === "generate_image" && supportsMedia(server, "image")) return response(message.id, await submit(server, "image", call.data.arguments));
+        if (call.data.name === "generate_video" && supportsMedia(server, "video")) return response(message.id, await submit(server, "video", call.data.arguments));
         if (call.data.name === "get_generation") return response(message.id, await getGeneration(req, server, call.data.arguments));
         return rpcError(message.id, -32602, "Herramienta no disponible.");
     }

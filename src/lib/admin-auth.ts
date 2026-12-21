@@ -4,7 +4,8 @@ import path from "node:path";
 import { atomicJson, readJson, SECURITY_DIR, withSecurityLock, vaultKey } from "./security-store";
 
 export const COOKIE_NAME = "open_higgsfield_admin";
-export const COOKIE_MAX_AGE = 60 * 60 * 8;
+export const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+const RENEW_AFTER_MS = 24 * 60 * 60 * 1000;
 const STATE_FILE = path.join(SECURITY_DIR, "admin.json");
 interface AuthState {
     version: 1;
@@ -76,10 +77,28 @@ function recovery(value: AuthState) {
     return code;
 }
 export async function isAdminConfigured() { return Boolean((await state()).password); }
+function activeSession(value: AuthState, token: string) {
+    const hash = digest(token);
+    return value.password ? value.sessions.find(item => item.expires > Date.now() && equal(item.hash, hash)) : undefined;
+}
 export async function verifyAdminSession(token?: string | null) {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
-    const value = await state();
-    return Boolean(value.password && value.sessions.some((item) => item.expires > Date.now() && equal(item.hash, digest(token))));
+    return Boolean(activeSession(await state(), token));
+}
+
+// Only the browser session check can refresh a cookie. Avoid rewriting the
+// auth store on every heartbeat, and recheck revocation under the write lock.
+export async function checkAdminSession(token?: string): Promise<{ authenticated: boolean; renewed?: boolean }> {
+    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { authenticated: false };
+    const current = activeSession(await state(), token);
+    if (!current) return { authenticated: false };
+    if (current.expires > Date.now() + COOKIE_MAX_AGE * 1000 - RENEW_AFTER_MS) return { authenticated: true };
+    return update(value => {
+        const session = activeSession(value, token);
+        if (!session) return { authenticated: false };
+        session.expires = Date.now() + COOKIE_MAX_AGE * 1000;
+        return { authenticated: true, renewed: true };
+    });
 }
 export async function initializeAdminSetup(): Promise<void> {
     if (await isAdminConfigured()) return;

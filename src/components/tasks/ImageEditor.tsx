@@ -1,6 +1,8 @@
 "use client";
 
 import { ModelDialog, namedModels } from "@/components/command-bar/ModelDialog";
+import { waitForImageEdit } from "@/lib/wait-for-image-edit";
+import styles from "./ImageEditor.module.css";
 
 /* eslint-disable @next/next/no-img-element -- authenticated local image and user upload previews */
 
@@ -8,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { generationErrorText } from "@/lib/generation-error-text";
 import { useTranslations } from "next-intl";
 import { flushSync } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, Eraser, Expand, Eye, EyeOff, GripVertical, Hand, ImagePlus, Layers, Loader2, MessageCircle, Paintbrush, RotateCcw, Scissors, Sparkles, Trash2, Type, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Undo2, Redo2, History, Save, Copy, GitBranch, FilePlus, ArrowDown, ArrowLeft, ArrowUp, Check, Download, Eraser, Expand, Eye, EyeOff, GripVertical, Hand, ImagePlus, Layers, Loader2, MessageCircle, Paintbrush, RotateCcw, Scissors, Sparkles, Trash2, Type, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
 import { OUTPAINT_RATIOS, planOutpaint, type OutpaintSide, type OutpaintRatio } from "@/lib/image-outpaint";
 import type { ImageLayerMetadata, ImageLayerSet } from "@/types";
@@ -20,7 +22,7 @@ import { hasReliableLayerLayout, layerFrame } from "@/lib/image-layer-layout";
 
 interface Props { imageUrl?: string; taskId?: string; index?: number; prompt?: string; documentId?: string; onClose: () => void; embedded?: boolean; onRequestImage?: () => void; onOpenDocument?: (id: string) => void; onNewFromOriginal?: () => void; registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void }
 type Tool = "prompt" | "mask" | "erase" | "comments" | "background" | "expand" | "layers" | "text";
-type EditModel = { id: string; label: string; provider?: string; providerModelId?: string; connectionId?: string; aspectRatios?: string[]; resolutions?: string[]; supportsExpand?: boolean; supportsMask?: boolean };
+type EditModel = { id: string; label: string; provider?: string; providerModelId?: string; connectionId?: string; aspectRatios?: string[]; resolutions?: string[]; supportsQuality?: boolean; supportsExpand?: boolean; supportsMask?: boolean };
 type Version = { id: string; url: string; label: string; prompt: string; index: number; parentId?: string };
 type LayerTransform = { x: number; y: number; scale: number };
 type TextLayer = { id: string; text: string; x: number; y: number; fontFamily: string; fontSize: number; fontWeight: number; color: string; align: "left" | "center" | "right"; visible: boolean };
@@ -103,6 +105,13 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     const [googleFontFamilies, setGoogleFontFamilies] = useState(GOOGLE_FONT_FAMILIES);
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const [zoom, setZoom] = useState(100);
+    const [folded, setFolded] = useState(false);
+    const optionsRef = useRef<HTMLDivElement>(null);
+    const pendingEdit = useRef<AbortController | null>(null);
+    useEffect(() => () => pendingEdit.current?.abort(), []);
+    useEffect(() => {
+        if (error) optionsRef.current?.scrollTo(0, 0);
+    }, [error]);
     const [panMode, setPanMode] = useState(true);
     const [draggingCanvas, setDraggingCanvas] = useState(false);
     const viewportRef = useRef<HTMLDivElement>(null);
@@ -110,7 +119,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     const panGesture = useRef<{ pointerId: number; startX: number; startY: number; scrollLeft: number; scrollTop: number; moved: boolean } | null>(null);
     const suppressCanvasClick = useRef(false);
     const zoomRef = useRef(100);
-    const pendingZoomAnchor = useRef<{ x: number; y: number; ratio: number } | null>(null);
+    const pendingZoomAnchor = useRef<{ x: number; y: number; fx: number; fy: number; target: HTMLElement } | null>(null);
     const drawing = useRef(false);
     const lastPoint = useRef<{ x: number; y: number } | null>(null);
     const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -288,7 +297,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     const selectedModel = models.find((item) => item.id === model);
     const resolutions = selectedModel?.resolutions ?? [];
     const resolution = resolutions.includes(preferredResolution) ? preferredResolution : resolutions[0];
-    const editRatios = resolution ? (selectedModel?.aspectRatios ?? []).filter(value => value !== "auto") : ["1:1", "3:2", "2:3"];
+    const editRatios = resolution || selectedModel?.provider === "apimart" ? (selectedModel?.aspectRatios ?? []).filter(value => value !== "auto") : ["1:1", "3:2", "2:3"];
     const selectedRatio = editRatios.includes(aspectRatio) ? aspectRatio : "auto";
     const outpaintRatios = selectedModel?.supportsExpand ? (selectedModel.aspectRatios ?? []).filter((ratio): ratio is OutpaintRatio => OUTPAINT_RATIOS.includes(ratio as OutpaintRatio)) : [];
     let outpaintPlan: ReturnType<typeof planOutpaint> | null = null;
@@ -316,9 +325,27 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         return () => controller.abort();
     }, [tool, configured, model, outpaintQuoteRatio, quality, resolution, selectedModel?.provider, selectedModel?.providerModelId, selectedModel?.connectionId]);
 
+    function centerVersion() {
+        const viewport = viewportRef.current;
+        const card = activeCardRef.current;
+        if (!viewport?.clientWidth || !card) return;
+        const frame = viewport.getBoundingClientRect();
+        const image = card.getBoundingClientRect();
+        viewport.scrollBy(image.left - frame.left + (image.width - viewport.clientWidth) / 2,
+            image.top - frame.top + (image.height - viewport.clientHeight) / 2);
+    }
+
     useEffect(() => {
-        activeCardRef.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }, [currentTaskId, currentIndex, visibleHistory.length]);
+        const viewport = viewportRef.current;
+        const card = activeCardRef.current;
+        if (!viewport || !card) return;
+        const observer = new ResizeObserver(() => {
+            if (zoomRef.current === 100) centerVersion();
+        });
+        observer.observe(viewport);
+        observer.observe(card);
+        return () => observer.disconnect();
+    }, [currentTaskId, currentIndex, visibleHistory.length, busy, zoom]);
     useEffect(() => {
         const viewport = activeViewport();
         if (!viewport || !currentUrl) return;
@@ -334,8 +361,9 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         const viewport = activeViewport();
         const anchor = pendingZoomAnchor.current;
         if (!viewport || !anchor) return;
-        viewport.scrollLeft = (viewport.scrollLeft + anchor.x) * anchor.ratio - anchor.x;
-        viewport.scrollTop = (viewport.scrollTop + anchor.y) * anchor.ratio - anchor.y;
+        const bounds = anchor.target.getBoundingClientRect();
+        viewport.scrollBy(bounds.left + bounds.width * anchor.fx - anchor.x,
+            bounds.top + bounds.height * anchor.fy - anchor.y);
         pendingZoomAnchor.current = null;
     }, [zoom]);
     useEffect(() => {
@@ -351,12 +379,14 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         const previous = zoomRef.current;
         if (clamped === previous) return;
         const viewport = activeViewport();
-        if (viewport) {
+        const target = viewport === layerViewportRef.current ? layerCanvasRef.current : activeCardRef.current;
+        if (viewport && target) {
             const rect = viewport.getBoundingClientRect();
-            pendingZoomAnchor.current = {
-                x: clientX === undefined ? rect.width / 2 : clientX - rect.left,
-                y: clientY === undefined ? rect.height / 2 : clientY - rect.top,
-                ratio: clamped / previous,
+            const bounds = target.getBoundingClientRect();
+            const x = clientX ?? rect.left + rect.width / 2;
+            const y = clientY ?? rect.top + rect.height / 2;
+            if (bounds.width && bounds.height) pendingZoomAnchor.current = {
+                target, x, y, fx: (x - bounds.left) / bounds.width, fy: (y - bounds.top) / bounds.height,
             };
         }
         zoomRef.current = clamped;
@@ -476,7 +506,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
         setDimensions({ width, height });
         restoreStrokes(width, height);
-        requestAnimationFrame(() => activeCardRef.current?.scrollIntoView({ behavior: "auto", inline: "center", block: "center" }));
+        requestAnimationFrame(centerVersion);
     }
 
     function pointerPoint(event: React.PointerEvent<HTMLCanvasElement>) {
@@ -511,6 +541,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         if (savedVersion) doc.selectRevision(savedVersion.id);
         else doc.update(blankEditorSnapshot(id, nextIndex), "Versión de imagen", false);
         setSelectedComment(""); setSelectedTextLayerId(""); setReference(null); setError("");
+        changeZoom(100);
 
     }
 
@@ -523,7 +554,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     }
 
     function selectTool(next: Tool) {
-
+        setFolded(false); optionsRef.current?.scrollTo(0, 0);
         setTool(next); setPanMode(false); setError("");
     }
 
@@ -775,6 +806,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
 
     async function submit() {
         if (inFlight.current) return;
+        setFolded(false);
         if (!currentTaskId) { setError("Agrega una imagen antes de generar una versión."); return; }
         if (!configured) { setError("Conecta un proveedor de imágenes en Conexiones de APIs y comprueba que haya modelos disponibles."); return; }
         if (!selectedModel) { setError("Selecciona un modelo de imagen disponible."); return; }
@@ -792,7 +824,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
             const body = new FormData();
             body.set("prompt", instruction.trim()); body.set("model", model); body.set("aspectRatio", tool === "expand" ? "auto" : selectedRatio);
             if (resolution) body.set("resolution", resolution);
-            else body.set("quality", quality);
+            else if (selectedModel.supportsQuality !== false) body.set("quality", quality);
             body.set("operation", tool === "expand" ? "expand" : tool === "erase" ? "erase" : "edit");
             if (tool === "expand") { body.set("padding", JSON.stringify(outpaintPadding)); body.set("preserveOriginal", String(preserveOriginal)); }
             body.set("comments", JSON.stringify(tool === "comments" ? comments.map(({ x, y, text }) => ({ x, y, text: text.trim() })) : []));
@@ -804,23 +836,37 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                 body.set("mask", blob, "mascara.png");
             }
             const response = await fetch("/api/images/edit", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() }, body });
-            const result = await response.json().catch(() => ({})) as { taskId?: string; rootTaskId?: string; rootIndex?: number; imageUrl?: string; error?: string; warning?: string };
-            if (!response.ok || !result.taskId || !result.imageUrl) throw new Error(generationErrorText(result, tErrors) || "No se pudo editar la imagen.");
+            const result = await response.json().catch(() => ({})) as { pending?: boolean; taskId?: string; rootTaskId?: string; rootIndex?: number; imageUrl?: string; error?: string; warning?: string };
+            if (!response.ok || !result.taskId) throw new Error(generationErrorText(result, tErrors) || "No se pudo confirmar la edición. Revisa la galería antes de reintentar.");
+            if (result.pending) {
+                const controller = new AbortController();
+                pendingEdit.current = controller;
+                try { await waitForImageEdit(result.taskId, controller.signal); }
+                finally { pendingEdit.current = null; }
+                result.imageUrl = editorImageUrl(result.taskId, 0);
+            }
+            if (!result.imageUrl) throw new Error("No se recibió la imagen editada. Revisa la galería antes de reintentar.");
             selectVersion(result.taskId, result.imageUrl);
             if (tool === "expand") { setTool("expand"); setPanMode(false); }
-            await revalidateImageTasks();
+            void revalidateImageTasks().catch(() => undefined);
             if (result.warning) setError(result.warning);
-        } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo editar la imagen."); }
+        } catch (cause) { setError(cause instanceof TypeError ? "Se interrumpió la conexión. Revisa la galería antes de volver a generar." : cause instanceof Error ? cause.message : "No se pudo editar la imagen."); }
         finally { inFlight.current = false; setBusy(false); }
     }
 
+    const needsMask = tool === "mask" || tool === "erase";
+    const incompatibleModel = needsMask && selectedModel?.supportsMask === false;
     const modelSelector = <ModelDialog media="imagen" label="Modelo de imagen" className="mt-2 h-11 w-full"
         models={models.map(item => ({ ...item, provider_model_id: item.providerModelId }))}
         selectedId={model} onSelect={setModel} disabled={busy} placeholder="Sin modelos compatibles"
         hint={tool === "expand" ? "Elige un modelo compatible con la expansión de bordes." : "Modelos disponibles para editar la imagen."}
-        incompatible={option => tool === "expand" && !models.find(item => item.id === option.id)?.supportsExpand ? "No admite expansión" : undefined} />;
+        incompatible={option => {
+            const candidate = models.find(item => item.id === option.id);
+            if (tool === "expand" && !candidate?.supportsExpand) return "No admite expansión";
+            if (needsMask && candidate?.supportsMask === false) return "No admite máscaras";
+        }} />;
 
-    const outputControl = resolution ? (
+    const outputControl = selectedModel?.supportsQuality === false ? null : resolution ? (
         <label className="block text-xs text-white/70">Resolución<select value={resolution} onChange={event => setPreferredResolution(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white">
             {resolutions.map(value => <option key={value} value={value}>{value}</option>)}
         </select></label>
@@ -828,34 +874,34 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         <label className="block text-xs text-white/70">Calidad<select value={quality} onChange={(event) => setQuality(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white"><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
     );
 
-    return <div className={embedded ? "h-[100dvh] overflow-hidden bg-black p-2 pt-16 text-white sm:p-4 sm:pt-16" : "fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black/95 p-2 text-white sm:p-4"} {...(!embedded ? { role: "dialog", "aria-modal": true, "aria-label": "Editar imagen con IA" } : {})}>
-        <div className={`mx-auto flex h-full w-full max-w-[1900px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b] shadow-2xl`}>
-            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#111] px-4 py-3 sm:px-6">
-                <div className="flex min-w-0 items-center gap-2"><Sparkles className="h-5 w-5 shrink-0 text-brand" /><div className="min-w-0"><h2 className="truncate text-sm font-bold sm:text-base">Editor de imágenes</h2><p className="hidden text-[11px] text-white/45 sm:block">{doc.status}</p></div></div>
-                <div className="flex shrink-0 items-center gap-2">{onRequestImage && <button type="button" onClick={() => void doc.save().then(saved => { if (saved) onRequestImage(); })} disabled={busy || !doc.ready} className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold hover:bg-white/5 disabled:opacity-45"><ImagePlus className="h-4 w-4" /><span className="hidden sm:inline">Archivos e imágenes</span></button>}<button type="button" onClick={() => void doc.save().then(saved => { if (saved) onClose(); })} disabled={busy} aria-label={embedded ? "Volver al inicio" : "Cerrar editor"} className="flex items-center gap-2 rounded-lg p-2 text-sm text-white/70 hover:bg-white/10">{embedded ? <><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Inicio</span></> : <X className="h-5 w-5" />}</button></div>
+    return <div className={embedded ? "h-[100dvh] overflow-clip bg-black p-2 text-white md:p-4" : "fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black/95 p-2 text-white sm:p-4"} {...(!embedded ? { role: "dialog", "aria-modal": true, "aria-label": "Editar imagen con IA" } : {})}>
+        <div className={`mx-auto flex h-full w-full max-w-[1900px] flex-col overflow-clip rounded-2xl border border-white/10 bg-[#0b0b0b] shadow-2xl`}>
+            <header className={`flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#111] px-4 py-3 sm:px-6 ${embedded ? "max-md:pl-16" : ""} max-md:pr-2 max-md:py-2`}>
+                <div className="flex min-w-0 items-center gap-2"><Sparkles className="h-5 w-5 shrink-0 text-brand" /><div className="min-w-0"><h2 className="truncate text-sm font-bold sm:text-base">Editor<span className="max-[359px]:hidden"> de imágenes</span></h2><p className="hidden text-[11px] text-white/45 sm:block">{doc.status}</p></div></div>
+                <div className="flex shrink-0 items-center gap-2">{onRequestImage && <button aria-label="Archivos e imágenes" type="button" onClick={() => void doc.save().then(saved => { if (saved) onRequestImage(); })} disabled={busy || !doc.ready} className="flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold hover:bg-white/5 disabled:opacity-45"><ImagePlus className="h-4 w-4" /><span className="hidden sm:inline">Archivos e imágenes</span></button>}<button type="button" onClick={() => void doc.save().then(saved => { if (saved) onClose(); })} disabled={busy} aria-label={embedded ? "Volver al inicio" : "Cerrar editor"} className="flex items-center gap-2 rounded-lg p-2 text-sm text-white/70 hover:bg-white/10">{embedded ? <><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Inicio</span></> : <X className="h-5 w-5" />}</button></div>
             </header>
-            <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-xs">
-                <input aria-label="Nombre de la edición" value={doc.title} disabled={!doc.ready || busy} onChange={event => doc.setTitle(event.target.value)} className="min-w-32 flex-1 rounded-lg bg-white/5 px-3 py-2" />
-                <button type="button" disabled={!doc.ready || busy || !doc.history.entries.find(entry => entry.id === doc.history.cursor)?.parentId} onClick={() => { const entry = doc.history.entries.find(item => item.id === doc.history.cursor); if (entry?.parentId) doc.selectRevision(entry.parentId); }} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40">Deshacer</button>
-                <button type="button" disabled={!doc.ready || busy || !doc.history.entries.some(entry => entry.parentId === doc.history.cursor)} onClick={() => { const next = [...doc.history.entries].reverse().find(entry => entry.parentId === doc.history.cursor); if (next) doc.selectRevision(next.id); }} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40">Rehacer</button>
-                <button type="button" onClick={() => setShowHistory(value => !value)} className="rounded-lg border border-white/15 px-3 py-2">Historial · {doc.history.entries.length}</button>
-                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.save()} className="rounded-lg bg-primary px-3 py-2 disabled:opacity-40">Guardar edición</button>
-                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.saveCopy("duplicate").then(id => { if (id) onOpenDocument?.(id); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Crea otro archivo con todo el historial y las capas">Duplicar archivo</button>
-                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.saveCopy("fork").then(id => { if (id) onOpenDocument?.(id); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Guarda la versión seleccionada como otro archivo editable">Nueva edición desde esta versión</button>
-                {onNewFromOriginal && <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.save().then(saved => { if (saved) onNewFromOriginal(); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Abre un archivo independiente con la imagen de partida">Nueva desde original</button>}
-                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void downloadComposition()} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40">Descargar</button>
+            <div className={styles.actions}>
+                <button title="Descargar" type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void downloadComposition()} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40"><Download size={18} /><span className="sr-only xl:not-sr-only">Descargar</span></button>
+                <button title="Deshacer" type="button" disabled={!doc.ready || busy || !doc.history.entries.find(entry => entry.id === doc.history.cursor)?.parentId} onClick={() => { const entry = doc.history.entries.find(item => item.id === doc.history.cursor); if (entry?.parentId) doc.selectRevision(entry.parentId); }} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40"><Undo2 size={18} /><span className="sr-only xl:not-sr-only">Deshacer</span></button>
+                <button title="Rehacer" type="button" disabled={!doc.ready || busy || !doc.history.entries.some(entry => entry.parentId === doc.history.cursor)} onClick={() => { const next = [...doc.history.entries].reverse().find(entry => entry.parentId === doc.history.cursor); if (next) doc.selectRevision(next.id); }} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40"><Redo2 size={18} /><span className="sr-only xl:not-sr-only">Rehacer</span></button>
+                <button title="Historial" type="button" onClick={() => setShowHistory(value => !value)} className="rounded-lg border border-white/15 px-3 py-2"><History size={18} /><span className="sr-only xl:not-sr-only">Historial · {doc.history.entries.length}</span></button>
+                <button title="Guardar edición" type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.save()} className="rounded-lg bg-primary px-3 py-2 disabled:opacity-40"><Save size={18} /><span className="sr-only xl:not-sr-only">Guardar edición</span></button>
+                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.saveCopy("duplicate").then(id => { if (id) onOpenDocument?.(id); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Crea otro archivo con todo el historial y las capas"><Copy size={18} /><span className="sr-only xl:not-sr-only">Duplicar archivo</span></button>
+                <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.saveCopy("fork").then(id => { if (id) onOpenDocument?.(id); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Guarda la versión seleccionada como otro archivo editable"><GitBranch size={18} /><span className="sr-only xl:not-sr-only">Nueva edición desde esta versión</span></button>
+                {onNewFromOriginal && <button type="button" disabled={!doc.ready || busy || !currentTaskId} onClick={() => void doc.save().then(saved => { if (saved) onNewFromOriginal(); })} className="rounded-lg border border-white/15 px-3 py-2 disabled:opacity-40" title="Abre un archivo independiente con la imagen de partida"><FilePlus size={18} /><span className="sr-only xl:not-sr-only">Nueva desde original</span></button>}
+                <input aria-label="Nombre de la edición" value={doc.title} disabled={!doc.ready || busy} onChange={event => doc.setTitle(event.target.value)} className="min-w-44 flex-1 rounded-lg bg-white/5 px-3 py-2" />
             </div>
             {doc.saveError && <div className="flex items-center gap-3 px-4 py-2 text-xs text-amber-200"><p role="alert">{doc.saveError}</p>{doc.ready && <button type="button" disabled={busy} onClick={() => void doc.saveCopy()} className="shrink-0 rounded-lg border border-amber-200/40 px-3 py-2">Guardar como copia</button>}</div>}
-            {showHistory && <div aria-label="Historial de edición" className="flex max-h-32 shrink-0 flex-wrap gap-2 overflow-y-auto border-b border-white/10 p-3">{[...doc.history.entries].reverse().map((entry, position) => <button type="button" key={entry.id} disabled={busy || !doc.ready} onClick={() => doc.selectRevision(entry.id)} className={`rounded-lg border px-3 py-2 text-xs ${entry.id === doc.history.cursor ? "border-brand bg-primary/20" : "border-white/15"}`}>{doc.history.entries.length - position}. {entry.label}</button>)}</div>}
-            <div className={`relative flex min-h-0 flex-1 flex-col-reverse md:flex-row ${!doc.ready || busy ? "pointer-events-none" : ""}`}>
+            {showHistory && <div aria-label="Historial de edición" className="flex max-h-[min(20dvh,128px)] shrink-0 flex-wrap gap-2 overflow-y-auto border-b border-white/10 p-3">{[...doc.history.entries].reverse().map((entry, position) => <button type="button" key={entry.id} disabled={busy || !doc.ready} onClick={() => doc.selectRevision(entry.id)} className={`rounded-lg border px-3 py-2 text-xs ${entry.id === doc.history.cursor ? "border-brand bg-primary/20" : "border-white/15"}`}>{doc.history.entries.length - position}. {entry.label}</button>)}</div>}
+            <div className={`relative min-h-0 flex-1 ${styles.workspace} ${!doc.ready || busy ? "pointer-events-none" : ""}`}>
                 {!doc.ready && <div role="status" className="absolute inset-0 z-50 grid place-items-center bg-black/80">Abriendo edición guardada…</div>}
-                <main className="relative min-h-[240px] min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_center,_#1c1c1c_0,_#0a0a0a_68%)]">
-                    {!currentUrl ? <div className="flex h-full items-center justify-center p-6"><div className="flex w-full max-w-lg flex-col items-center rounded-2xl border border-dashed border-white/20 bg-[#141414]/90 px-6 py-12 text-center"><div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-white/15 bg-[#1b1b1b]"><ImagePlus className="h-8 w-8 text-brand" /></div><h3 className="text-xl font-semibold">Tu lienzo está listo</h3><p className="mt-2 max-w-sm text-sm text-white/50">Abre un archivo de edición o selecciona una imagen para empezar uno nuevo.</p>{onRequestImage ? <button type="button" onClick={onRequestImage} className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Abrir archivos e imágenes</button> : <label className="mt-6 cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Subir imagen<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}</div></div> : <div ref={viewportRef} tabIndex={0} aria-label="Lienzo de versiones; usa la mano para arrastrar y Control o Comando con la rueda para hacer zoom" onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onClickCapture={(event) => { if (suppressCanvasClick.current) { event.preventDefault(); event.stopPropagation(); suppressCanvasClick.current = false; } }} className={`h-full w-full overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${(tool === "layers" || tool === "text") && layerTask && reliableLayerSet ? "hidden" : ""} ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing [&_button]:cursor-grabbing" : "cursor-grab [&_button]:cursor-grab"}` : ""}`}><div className="flex min-h-[250%] min-w-[250%] w-max items-center justify-center gap-8 p-16 sm:gap-10" style={{ zoom: zoom / 100 }}>{visibleHistory.map((item, position) => {
+                <main className="relative min-h-0 [container-type:size] min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_center,_#1c1c1c_0,_#0a0a0a_68%)]">
+                    {!currentUrl ? <div className="flex h-full items-center justify-center overflow-auto p-3"><div className="flex w-full max-w-lg flex-col items-center rounded-2xl border border-dashed border-white/20 bg-[#141414]/90 px-6 my-auto py-5 text-center"><div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-white/15 bg-[#1b1b1b]"><ImagePlus className="h-8 w-8 text-brand" /></div><h3 className="text-xl font-semibold">Tu lienzo está listo</h3><p className="mt-2 max-w-sm text-sm text-white/50">Abre un archivo de edición o selecciona una imagen para empezar uno nuevo.</p>{onRequestImage ? <button type="button" onClick={onRequestImage} className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Abrir archivos e imágenes</button> : <label className="mt-6 cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Subir imagen<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}</div></div> : <div ref={viewportRef} tabIndex={0} aria-label="Lienzo de versiones; usa la mano para arrastrar y Control o Comando con la rueda para hacer zoom" onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onClickCapture={(event) => { if (suppressCanvasClick.current) { event.preventDefault(); event.stopPropagation(); suppressCanvasClick.current = false; } }} className={`h-full w-full overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${(tool === "layers" || tool === "text") && layerTask && reliableLayerSet ? "hidden" : ""} ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing [&_button]:cursor-grabbing" : "cursor-grab [&_button]:cursor-grab"}` : ""}`}><div className="flex min-h-[250%] min-w-[250%] w-max items-center justify-center gap-8 p-16 sm:gap-10" style={{ zoom: zoom / 100 }}>{visibleHistory.map((item, position) => {
                         const selected = item.id === currentTaskId && item.index === currentIndex;
                         const expandingHere = selected && tool === "expand" && !panMode && dimensions.width > 0 && dimensions.height > 0;
-                        const image = <div onPointerMove={moveTextDrag} onPointerUp={endTextDrag} onPointerCancel={endTextDrag} className={`relative inline-block ${selected ? "border border-brand shadow-[0_0_0_2px_rgba(16,204,242,.28),0_0_24px_rgba(16,204,242,.18)]" : "border border-transparent"}`}>
+                        const image = <div onPointerMove={moveTextDrag} onPointerUp={endTextDrag} onPointerCancel={endTextDrag} className={`relative inline-block align-middle ${selected ? "border border-brand shadow-[0_0_0_2px_rgba(16,204,242,.28),0_0_24px_rgba(16,204,242,.18)]" : "border border-transparent"}`}>
                             {expandingHere && <div aria-label="Área nueva que se generará" className="pointer-events-none absolute z-0 border-2 border-dashed border-brand bg-[#292929] bg-[linear-gradient(45deg,#393939_25%,transparent_25%),linear-gradient(-45deg,#393939_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#393939_75%),linear-gradient(-45deg,transparent_75%,#393939_75%)] bg-[length:18px_18px] shadow-[0_0_28px_rgba(16,204,242,.22)]" style={{ left: `${-outpaintPadding.left / dimensions.width * 100}%`, top: `${-outpaintPadding.top / dimensions.height * 100}%`, width: `${(dimensions.width + outpaintPadding.left + outpaintPadding.right) / dimensions.width * 100}%`, height: `${(dimensions.height + outpaintPadding.top + outpaintPadding.bottom) / dimensions.height * 100}%` }} />}
-                            <img ref={selected ? sourceImageRef : undefined} key={`${item.id}:${item.index}`} src={selected && !interactivePreview && composition && composition.key === visualKey ? composition.url : item.url} alt={`${item.label} de la imagen`} draggable={false} onLoad={selected ? imageLoaded : undefined} className="relative z-10 block max-h-[min(74dvh,900px)] max-w-[min(76vw,560px)] object-contain shadow-2xl" />
+                            <img ref={selected ? sourceImageRef : undefined} key={`${item.id}:${item.index}`} src={selected && !interactivePreview && composition && composition.key === visualKey ? composition.url : item.url} alt={`${item.label} de la imagen`} draggable={false} onLoad={selected ? imageLoaded : undefined} className="relative z-10 block max-h-[min(calc(100cqh_-_48px),1000px)] max-w-[min(calc(100cqw_-_48px),1200px)] object-contain shadow-2xl" />
                             {selected && <><canvas ref={overlayRef} className={`absolute inset-0 z-20 h-full w-full touch-none ${!panMode && (tool === "mask" || tool === "erase") ? "cursor-crosshair" : "pointer-events-none"}`} aria-label="Pinta la zona a editar o borrar" onPointerDown={(event) => { drawing.current = true; lastPoint.current = null; strokeGesture.current = null; event.currentTarget.setPointerCapture(event.pointerId); draw(event); }} onPointerMove={draw} onPointerUp={finishStroke} onPointerCancel={finishStroke} /><div className={`absolute inset-0 z-20 ${!panMode && tool === "comments" ? "" : "pointer-events-none"}`}><button type="button" aria-label="Añadir comentario en esta posición" disabled={panMode || tool !== "comments" || comments.length >= 8} onClick={addComment} className={`absolute inset-0 h-full w-full ${!panMode && tool === "comments" ? "cursor-crosshair" : "pointer-events-none"}`} />{!panMode && tool === "comments" && comments.map((comment, noteIndex) => <button key={comment.id} type="button" title={comment.text || `Comentario ${noteIndex + 1}`} onClick={() => setSelectedComment(comment.id)} style={{ left: `${comment.x * 100}%`, top: `${comment.y * 100}%` }} className="pointer-events-auto absolute grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-primary text-xs font-bold text-white shadow-lg">{noteIndex + 1}</button>)}</div></>}
                             {selected && tool === "text" && <div className="pointer-events-none absolute inset-0 z-[40]" style={{ containerType: "inline-size" }}>{renderTextLayers(dimensions.width || 1)}</div>}
                             {expandingHere && (["left", "right", "top", "bottom"] as OutpaintSide[]).map((side) => <button key={side} type="button" aria-label={`Estirar borde ${side === "left" ? "izquierdo" : side === "right" ? "derecho" : side === "top" ? "superior" : "inferior"}`} title={`Arrastra para expandir ${side === "left" ? "a la izquierda" : side === "right" ? "a la derecha" : side === "top" ? "hacia arriba" : "hacia abajo"}`} disabled={busy} onPointerDown={(event) => startBorderDrag(side, event)} onPointerMove={moveBorderDrag} onPointerUp={endBorderDrag} onPointerCancel={endBorderDrag} className={`absolute z-30 flex h-9 w-9 touch-none items-center justify-center rounded-full border-2 border-white bg-primary text-lg font-bold text-white shadow-lg hover:scale-110 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50 ${side === "left" || side === "right" ? "cursor-ew-resize" : "cursor-ns-resize"}`} style={{ left: side === "left" ? `${-outpaintPadding.left / dimensions.width * 100}%` : side === "right" ? `${(dimensions.width + outpaintPadding.right) / dimensions.width * 100}%` : "50%", top: side === "top" ? `${-outpaintPadding.top / dimensions.height * 100}%` : side === "bottom" ? `${(dimensions.height + outpaintPadding.bottom) / dimensions.height * 100}%` : "50%", transform: "translate(-50%, -50%)" }}>{side === "left" || side === "right" ? "↔" : "↕"}</button>)}
@@ -868,7 +914,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                     })}{busy && <div role="status" className="flex h-48 w-48 shrink-0 flex-col items-center justify-center gap-3 rounded-2xl bg-[#0d1d24] text-center text-xs text-white/70"><Loader2 className="h-6 w-6 animate-spin text-brand" />{recoveringLayers ? "Recuperando capas sin regenerar…" : "Generando nueva versión…"}</div>}</div></div>}
                     {(tool === "layers" || tool === "text") && layerTask && layerSet && reliableLayerSet && <div ref={layerViewportRef} tabIndex={0} aria-label="Mesa de trabajo de capas; selecciona y arrastra una capa" onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} className={`absolute inset-0 z-[5] flex items-center justify-center overflow-auto bg-[#090909] p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing" : "cursor-grab"}` : ""}`}>
                         <div className="flex min-h-full min-w-full items-center justify-center" style={{ zoom: zoom / 100 }}>
-                            <div ref={layerCanvasRef} className="relative w-[min(78vw,820px)] max-w-full overflow-hidden border border-white/15 bg-[#101010] bg-[linear-gradient(45deg,#171717_25%,transparent_25%),linear-gradient(-45deg,#171717_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#171717_75%),linear-gradient(-45deg,transparent_75%,#171717_75%)] bg-[length:24px_24px] shadow-2xl" style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}`, containerType: "inline-size" }} onPointerMove={(event) => { moveLayerDrag(event); moveTextDrag(event); }} onPointerUp={(event) => { endLayerDrag(event); endTextDrag(event); }} onPointerCancel={(event) => { endLayerDrag(event); endTextDrag(event); }} aria-label="Lienzo editable de capas">
+                            <div ref={layerCanvasRef} className="relative shrink-0 overflow-hidden border border-white/15 bg-[#101010] bg-[linear-gradient(45deg,#171717_25%,transparent_25%),linear-gradient(-45deg,#171717_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#171717_75%),linear-gradient(-45deg,transparent_75%,#171717_75%)] bg-[length:24px_24px] shadow-2xl" style={{ width: `min(100cqw - 48px, (100cqh - 48px) * ${canvasWidth / canvasHeight}, 1000px)`, aspectRatio: `${canvasWidth} / ${canvasHeight}`, containerType: "inline-size" }} onPointerMove={(event) => { moveLayerDrag(event); moveTextDrag(event); }} onPointerUp={(event) => { endLayerDrag(event); endTextDrag(event); }} onPointerCancel={(event) => { endLayerDrag(event); endTextDrag(event); }} aria-label="Lienzo editable de capas">
                                 {orderedLayers.map((layer, orderIndex) => {
                                     const transform = layerTransform(layer.index);
                                     const selected = selectedLayerIndex === layer.index;
@@ -884,11 +930,16 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                             </div>
                         </div>
                     </div>}
-                    <nav aria-label="Herramientas de edición" className="absolute inset-x-3 bottom-3 z-10 flex items-center justify-center gap-1 rounded-2xl border border-white/15 bg-[#171717]/95 p-2 shadow-2xl backdrop-blur md:inset-x-auto md:bottom-auto md:left-4 md:top-1/2 md:-translate-y-1/2 md:flex-col"><button type="button" aria-label="Mover lienzo con la mano" title="Mover lienzo con la mano" aria-pressed={panMode} disabled={!currentUrl} onClick={() => setPanMode(true)} className={`grid h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${panMode ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Hand className="h-5 w-5" /></button>{EDIT_TOOLS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-label={label} title={label} aria-pressed={!panMode && tool === id} disabled={!currentUrl || busy} onClick={() => selectTool(id)} className={`grid h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${!panMode && tool === id ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Icon className="h-5 w-5" /></button>)}</nav>
-                    {currentUrl && <div role="group" aria-label="Zoom del lienzo" className="absolute bottom-20 right-3 z-10 flex items-center gap-1 rounded-xl border border-white/15 bg-[#171717]/95 p-1.5 shadow-xl backdrop-blur md:bottom-4 md:right-4"><button type="button" title="Alejar" aria-label="Alejar lienzo" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom - ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomOut className="h-4 w-4" /></button><button type="button" title="Restablecer zoom al 100 %" aria-label={`Zoom ${zoom} %, restablecer al 100 %`} onClick={() => changeZoom(100)} className="min-w-14 rounded-lg px-2 py-2 text-center text-xs font-semibold tabular-nums text-white hover:bg-white/10">{zoom}%</button><button type="button" title="Acercar" aria-label="Acercar lienzo" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomIn className="h-4 w-4" /></button><button type="button" title="Restablecer zoom" aria-label="Restablecer zoom" disabled={zoom === 100} onClick={() => changeZoom(100)} className="hidden h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30 sm:grid"><RotateCcw className="h-4 w-4" /></button></div>}
                 </main>
-                <aside aria-label={`Opciones de ${activeTool.label}`} className="max-h-[38dvh] min-h-0 w-full shrink-0 overflow-y-auto border-b border-white/10 bg-[#141414] p-4 md:max-h-none md:w-[320px] md:border-b-0 md:border-l xl:w-[360px]">
-                    <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/15 text-brand"><activeTool.icon className="h-5 w-5" /></div><div><h3 className="text-sm font-bold">{activeTool.label}</h3>{tool !== "layers" && <p className="text-xs text-white/45">{currentUrl ? `${panMode ? "Mano activa · " : "Editando: "}${selectedVersion?.label ?? "imagen seleccionada"}` : "Primero agrega una imagen"}</p>}</div></div>
+                <div className={styles.tools}>
+                    <nav aria-label="Herramientas de edición" className="flex gap-0.5"><button type="button" aria-label="Mover lienzo con la mano" title="Mover lienzo con la mano" aria-pressed={panMode} disabled={!currentUrl} onClick={() => setPanMode(true)} className={`grid shrink-0 h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${panMode ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Hand className="h-5 w-5" /></button>{EDIT_TOOLS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-label={label} title={label} aria-pressed={!panMode && tool === id} disabled={!currentUrl || busy} onClick={() => selectTool(id)} className={`grid shrink-0 h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${!panMode && tool === id ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Icon className="h-5 w-5" /></button>)}</nav>
+                    {currentUrl && <div role="group" aria-label="Zoom del lienzo" className="flex shrink-0 items-center border-l border-white/10 pl-1"><button type="button" title="Alejar" aria-label="Alejar lienzo" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom - ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomOut className="h-4 w-4" /></button><button type="button" title="Restablecer zoom al 100 %" aria-label={`Zoom ${zoom} %, restablecer al 100 %`} onClick={() => { changeZoom(100); requestAnimationFrame(centerVersion); }} className="min-w-14 rounded-lg px-2 py-2 text-center text-xs font-semibold tabular-nums text-white hover:bg-white/10">{zoom}%</button><button type="button" title="Acercar" aria-label="Acercar lienzo" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomIn className="h-4 w-4" /></button><button type="button" title="Restablecer zoom" aria-label="Restablecer zoom" disabled={zoom === 100} onClick={() => { changeZoom(100); requestAnimationFrame(centerVersion); }} className="hidden h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30 sm:grid"><RotateCcw className="h-4 w-4" /></button></div>}
+                    {currentUrl && <button type="button" className={styles.toggle} aria-label={folded ? "Mostrar opciones" : "Ocultar opciones"} aria-expanded={!folded} onClick={() => setFolded(value => !value)}>{folded ? <ChevronUp /> : <ChevronDown />}</button>}
+                </div>
+                <aside aria-label={`Opciones de ${activeTool.label}`} className={styles.options} data-folded={folded} hidden={!currentUrl}>
+                    <div className={styles.scroll} ref={optionsRef}>
+                    <div className="flex items-center gap-3 max-md:[&>div:first-child]:hidden max-md:[&_p]:hidden"><div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/15 text-brand"><activeTool.icon className="h-5 w-5" /></div><div><h3 className="text-sm font-bold">{activeTool.label}</h3>{tool !== "layers" && <p className="text-xs text-white/45">{currentUrl ? `${panMode ? "Mano activa · " : "Editando: "}${selectedVersion?.label ?? "imagen seleccionada"}` : "Primero agrega una imagen"}</p>}</div></div>
+                    {error && <p role="alert" className="mt-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">{error}</p>}
                     {!currentUrl ? <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4 text-xs text-white/50">Elige una imagen de la galería para activar las herramientas.</div> : tool === "background" ? <section className="mt-6"><p className="text-xs leading-relaxed text-white/55">Crea una nueva versión PNG con fondo transparente. La imagen actual se conserva.</p>{backgroundModels.length ? <><label className="mt-5 block text-xs text-white/70">Modelo de OpenRouter<ModelDialog media="imagen" label="Modelo para quitar fondo" className="mt-2 h-11 w-full" models={namedModels(backgroundModels, "openrouter")} selectedId={backgroundModel} onSelect={setBackgroundModel} disabled={busy} hint="Modelos compatibles con la eliminación de fondos." /></label><button type="button" disabled={busy || uploading || !backgroundModel} onClick={() => void removeBackground()} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-[#005e79] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scissors className="h-4 w-4" />}{busy ? "Procesando…" : "Quitar fondo"}</button></> : <p className="mt-4 text-xs text-white/45">{backgroundMessage || "Buscando modelos compatibles…"}</p>}</section> : tool === "layers" ? <section className="mt-6 space-y-4">
                         {!layerTask || !reliableLayerSet ? <>
                             {layerRecoveries.map(job => <div key={job.id} className="rounded-xl border border-amber-300/30 bg-amber-300/5 p-3 text-xs text-amber-100"><p>Hay una separación pendiente de guardar. Puedes recuperar sus archivos sin solicitar otra generación.</p><button type="button" disabled={busy} onClick={() => void recoverLayers(job.id)} className="mt-3 w-full rounded-lg bg-primary px-3 py-3 font-bold text-white disabled:opacity-45">Recuperar capas sin regenerar</button></div>)}
@@ -918,21 +969,25 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                         <label className="block text-xs text-white/70">Modelo de imagen{modelSelector}</label>
                         {selectedModel && !selectedModel.supportsExpand && <p className="text-xs text-amber-200/80">Este modelo permite editar la imagen, pero la expansión de bordes está disponible con OpenRouter.</p>}
                         {outputControl}
-                        <button type="button" disabled={busy || uploading || !configured || !model || !outpaintPlan || !instruction.trim()} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-[#005e79] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Expand className="h-4 w-4" />}{busy ? "Expandiendo imagen…" : "Generar expansión"}</button>
+                        <button type="button" disabled={busy || uploading || !configured || !selectedModel?.supportsExpand || !outpaintPlan || !instruction.trim()} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-[#005e79] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Expand className="h-4 w-4" />}{busy ? "Expandiendo imagen…" : "Generar expansión"}</button>
                         <p className="text-xs text-white/55">{outpaintPrice}</p><p className="text-xs text-white/45">Es una estimación de salida, no el coste total. La expansión usa OpenRouter; la imagen anterior no se reemplaza.</p>
-                    </div> : <div className="mt-6 space-y-5">
+                    </div> : <div className="mt-2 space-y-3">
                         {(tool === "mask" || tool === "erase") && <section className="rounded-xl border border-white/10 p-3"><p className="text-xs text-white/60">{tool === "erase" ? "Pinta el objeto a borrar. La IA reconstruirá el fondo." : "Pinta la zona que quieres modificar."}</p><div className="mt-3 flex items-center gap-3"><label htmlFor="edit-brush" className="text-xs text-white/70">Pincel</label><input id="edit-brush" type="range" min="1" max="15" value={brush} onChange={(event) => setBrush(Number(event.target.value))} className="min-w-0 flex-1 accent-brand" /><button type="button" onClick={() => resetMask()} title="Limpiar zona pintada" aria-label="Limpiar zona pintada" className="rounded-lg p-2 text-white/70 hover:bg-white/10"><X className="h-4 w-4" /></button></div></section>}
                         {tool === "comments" && <section className="rounded-xl border border-white/10 p-3"><p className="text-xs text-white/60">Haz clic en hasta ocho puntos de la imagen y describe cada cambio. Se enviarán juntos.</p><div className="mt-3 space-y-3">{comments.map((item, position) => <div key={item.id} className={`rounded-lg border p-2 ${selectedComment === item.id ? "border-brand/60" : "border-white/10"}`}><div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold">Punto {position + 1}</span><button type="button" onClick={() => setComments((current) => current.filter((comment) => comment.id !== item.id))} className="text-xs text-white/50 hover:text-amber-300">Quitar</button></div><textarea value={item.text} maxLength={400} rows={2} onFocus={() => setSelectedComment(item.id)} onChange={(event) => setComments((current) => current.map((comment) => comment.id === item.id ? { ...comment, text: event.target.value } : comment))} placeholder="Ej. Cambia solo el color de este producto" className="w-full rounded-lg border border-white/15 bg-[#191919] p-2 text-xs outline-none focus:border-brand" /></div>)}{!comments.length && <p className="text-xs text-white/40">Aún no hay puntos marcados.</p>}</div></section>}
-                        <label htmlFor="edit-instruction" className="block text-xs font-semibold text-white/70">{tool === "comments" ? "Instrucción general (opcional)" : tool === "erase" ? "Indicaciones adicionales (opcional)" : "¿Qué quieres cambiar?"}<textarea id="edit-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} disabled={busy} maxLength={3000} rows={4} placeholder={tool === "erase" ? "Ej. Reconstruye la pared detrás del objeto" : "Describe el resultado que quieres obtener"} className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white outline-none focus:border-brand disabled:opacity-50" /></label>
-                        <div className="border-t border-white/10 pt-4"><label className="block text-xs text-white/70">Modelo de imagen{modelSelector}</label><div className="mt-3 grid grid-cols-2 gap-2">{outputControl}<label className="text-xs text-white/70">Formato<select value={selectedRatio} onChange={(event) => setAspectRatio(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-2.5 text-sm text-white"><option value="auto">{resolution ? "Más cercano al original" : "Automático"}</option>{editRatios.map(value => <option key={value} value={value}>{value}</option>)}</select></label></div></div>
+                        <label htmlFor="edit-instruction" className="block text-xs font-semibold text-white/70">{tool === "comments" ? "Instrucción general (opcional)" : tool === "erase" ? "Indicaciones adicionales (opcional)" : "¿Qué quieres cambiar?"}<textarea id="edit-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} disabled={busy} maxLength={3000} rows={2} placeholder={tool === "erase" ? "Ej. Reconstruye la pared detrás del objeto" : "Describe el resultado que quieres obtener"} className="mt-2 w-full resize-y rounded-xl border border-white/15 bg-[#191919] p-3 text-sm text-white outline-none focus:border-brand disabled:opacity-50" /></label>
+                        <div className="border-t border-white/10 pt-4"><label className="block text-xs text-white/70">Modelo de imagen{modelSelector}</label>{incompatibleModel && <p role="alert" className="mt-2 text-xs text-amber-200">Selecciona un modelo de OpenAI u OpenRouter para pintar o borrar.</p>}<div className={outputControl ? "mt-3 grid grid-cols-2 gap-2" : "mt-3"}>{outputControl}<label className="text-xs text-white/70">Formato<select value={selectedRatio} onChange={(event) => setAspectRatio(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-[#191919] p-2.5 text-sm text-white"><option value="auto">{resolution ? "Más cercano al original" : "Automático"}</option>{editRatios.map(value => <option key={value} value={value}>{value}</option>)}</select></label></div></div>
                         {!onRequestImage && <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 p-3 text-xs text-white/70 hover:bg-white/5"><ImagePlus className="h-4 w-4" />{uploading ? "Subiendo…" : "Usar otra imagen desde mi equipo"}<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" disabled={uploading || busy} onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}
                         <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 p-3 text-xs text-white/70 hover:bg-white/5"><ImagePlus className="h-4 w-4" />{reference ? reference.name : "Añadir imagen de referencia"}<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" disabled={busy} onChange={(event) => setReference(event.target.files?.[0] ?? null)} /></label>{referenceUrl && <div className="flex items-center gap-2"><img src={referenceUrl} alt="Referencia" className="h-12 w-12 rounded object-cover" /><button type="button" onClick={() => setReference(null)} className="text-xs text-white/60">Quitar referencia</button></div>}
-                        <button type="button" disabled={busy || uploading || !configured || !models.length} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-[#005e79] disabled:opacity-45">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{busy ? "Procesando imagen…" : "Generar nueva versión"}</button><p className="text-xs text-white/45">La edición consume créditos del proveedor seleccionado. La original no se reemplaza.</p>
+                        <p className="text-xs text-white/45">La edición consume créditos del proveedor seleccionado. La original no se reemplaza.</p>
                     </div>}
                     {configured === false && tool !== "background" && <button type="button" onClick={() => void doc.save().then(saved => { if (!saved) return; if (!embedded) onClose(); window.dispatchEvent(new Event("open-higgsfield:open-connections")); })} className="mt-4 text-left text-xs text-amber-200 underline">{connectionMessage || "Conecta un proveedor de imágenes en Conexiones de APIs para editar."}</button>}
                     {renderError && <p role="alert" className="mt-3 text-xs text-amber-200">{renderError}</p>}
-                    {error && <p role="alert" className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">{error}</p>}
+
                     {rootPrompt && <details className="mt-6 border-t border-white/10 pt-4 text-xs text-white/60"><summary className="cursor-pointer font-semibold text-white/80">Prompt original</summary><p className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words">{rootPrompt}</p></details>}
+                    </div>
+                    {["prompt", "comments", "mask", "erase"].includes(tool) && <div className={styles.submit}>
+                        <button type="button" disabled={busy || uploading || !configured || !models.length || incompatibleModel} onClick={() => void submit()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white hover:bg-[#005e79] disabled:bg-[#243239] disabled:text-white/60">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{busy ? "Procesando imagen…" : "Generar nueva versión"}</button>
+                    </div>}
                 </aside>
             </div>
         </div>

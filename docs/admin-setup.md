@@ -47,7 +47,7 @@ El nuevo acceso se crea desde la interfaz aunque exista `OPEN_HIGGSFIELD_ADMIN_P
 
 ## Garantías y límites
 
-- Sesiones de 8 horas, cookies HttpOnly/SameSite Strict/Secure en producción, comprobación de origen, autenticación en proxy y rutas privadas, respuestas privadas sin caché.
+- Sesiones de 365 días que se renuevan al usar la aplicación, como máximo una vez al día. Se conservan las últimas diez sesiones activas. En un equipo compartido, cierra la sesión desde Conexiones de APIs antes de salir. Se usan cookies HttpOnly/SameSite Strict/Secure en producción, comprobación de origen, autenticación en proxy y rutas privadas, respuestas privadas sin caché.
 - Límites persistentes globales de administrador: 8 intentos de autenticación/minuto, 20 operaciones de conexiones/minuto y 10 generaciones/minuto. No se confía en IPs aportadas por cabeceras arbitrarias.
 - La contraseña usa scrypt con sal aleatoria, N=131072/r=8/p=1. Las claves maestras, de proveedor y de recuperación son independientes. No se registran API keys, contraseñas ni sesiones.
 - Las credenciales solo se envían a los hosts oficiales permitidos. Las peticiones autenticadas no siguen redirecciones; una URL de estado fuera del proveedor se rechaza. Las descargas de resultados no llevan claves y validan cada destino y su dirección IP.

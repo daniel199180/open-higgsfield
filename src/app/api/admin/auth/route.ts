@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { COOKIE_MAX_AGE, COOKIE_NAME, isAdminConfigured, verifyAdminSession, createAdmin, loginAdmin, logoutAdmin, changeAdminPassword } from "@/lib/admin-auth";
+import { COOKIE_MAX_AGE, COOKIE_NAME, isAdminConfigured, checkAdminSession, createAdmin, loginAdmin, logoutAdmin, changeAdminPassword } from "@/lib/admin-auth";
 import { authorizeRequest, checkOrigin, limitRequest, readJsonBody, securityError } from "@/lib/api-security";
 
 export const runtime = "nodejs";
@@ -14,7 +14,11 @@ const cookieOptions = { httpOnly: true, sameSite: "strict" as const, secure: pro
 
 export async function GET(req: NextRequest) {
     try {
-        return NextResponse.json({ configured: await isAdminConfigured(), authenticated: await verifyAdminSession(req.cookies.get(COOKIE_NAME)?.value) }, { headers: { "Cache-Control": "no-store" } });
+        const token = req.cookies.get(COOKIE_NAME)?.value;
+        const session = await checkAdminSession(token);
+        const response = NextResponse.json({ configured: await isAdminConfigured(), authenticated: session.authenticated }, { headers: { "Cache-Control": "no-store" } });
+        if (token && session.renewed) response.cookies.set(COOKIE_NAME, token, { ...cookieOptions, maxAge: COOKIE_MAX_AGE });
+        return response;
     } catch (error) { return securityError(error); }
 }
 export async function POST(req: NextRequest) {

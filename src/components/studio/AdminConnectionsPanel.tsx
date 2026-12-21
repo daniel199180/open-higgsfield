@@ -111,7 +111,7 @@ export function AdminConnectionsPanel({ onBack }: { onBack: () => void }) {
             const response = await fetch(`/api/admin/auth${all ? "?all=true" : ""}`, { method: "DELETE" });
             if (!response.ok) throw new Error("No se pudo cerrar la sesión.");
             reset(); setConnections([]); onBack();
-            window.dispatchEvent(new Event("open-higgsfield:auth-updated"));
+            window.dispatchEvent(new Event("open-higgsfield:signed-out"));
         } catch (error) { setMessage((error as Error).message); }
         finally { setBusy(false); }
     }

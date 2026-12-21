@@ -65,10 +65,13 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
   const checkSession = useCallback(async () => {
     try {
       const response = await fetch("/api/admin/auth", { cache: "no-store" });
+      if (response.status === 401) { setAuthenticated(false); return; }
+      if (!response.ok) return;
       const data = await response.json();
+      if (typeof data.authenticated !== "boolean") return;
       setAdminConfigured(data.configured === true);
-      setAuthenticated(response.ok && data.authenticated === true);
-    } catch { setAuthenticated(false); }
+      setAuthenticated(data.authenticated);
+    } catch { /* Retry on focus or next heartbeat. The server still checks every private request. */ }
   }, []);
   const [, setCatalogVersion] = useState(0);
   const catalogRequest = useRef(0);
@@ -140,11 +143,19 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
   }, [navigateWorkspace]);
 
   useEffect(() => {
-    if (!authenticated) return;
-    window.addEventListener("focus", checkSession);
+    const initialCheck = window.setTimeout(checkSession, 0);
+    const signedOut = () => setAuthenticated(false);
+    window.addEventListener("open-higgsfield:signed-out", signedOut);
+    if (authenticated) window.addEventListener("focus", checkSession);
     window.addEventListener("open-higgsfield:auth-updated", checkSession);
-    const interval = window.setInterval(checkSession, 60_000);
-    return () => { window.clearInterval(interval); window.removeEventListener("focus", checkSession); window.removeEventListener("open-higgsfield:auth-updated", checkSession); };
+    const interval = authenticated ? window.setInterval(checkSession, 60_000) : undefined;
+    return () => {
+      window.clearTimeout(initialCheck);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", checkSession);
+      window.removeEventListener("open-higgsfield:auth-updated", checkSession);
+      window.removeEventListener("open-higgsfield:signed-out", signedOut);
+    };
   }, [checkSession, authenticated]);
 
   useEffect(() => {

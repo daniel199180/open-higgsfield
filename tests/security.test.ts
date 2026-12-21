@@ -30,6 +30,32 @@ test("single-admin setup, encrypted connections and security boundaries", async 
         assert.equal(await auth.isAdminConfigured(), true);
         assert.equal(await auth.verifyAdminSession(session), true);
     });
+    await t.test("reload renews a valid cookie, never a revoked or expired session", async (t) => {
+        const { GET } = await import("../src/app/api/admin/auth/route");
+        const day = 86400000;
+        const start = Date.now();
+        let now = start;
+        t.mock.method(Date, "now", () => now);
+        const token = (await auth.loginAdmin(password))!;
+        const request = new NextRequest("http://localhost:3000/api/admin/auth", {
+            headers: { cookie: `${auth.COOKIE_NAME}=${token}` },
+        });
+        assert.equal((await GET(request)).cookies.has(auth.COOKIE_NAME), false);
+        now += 30 * day;
+        const refreshed = await GET(request);
+        const cookie = refreshed.cookies.get(auth.COOKIE_NAME);
+        assert.equal(cookie?.httpOnly, true);
+        assert.equal(cookie?.sameSite, "strict");
+        assert.equal(cookie?.maxAge, 365 * 86400);
+        assert.equal(await auth.verifyAdminSession(token), true);
+        now = start + 366 * day;
+        assert.equal(await auth.verifyAdminSession(token), true);
+        assert.equal((await auth.checkAdminSession(session)).authenticated, false);
+        await auth.logoutAdmin(token);
+        const revoked = await GET(request);
+        assert.equal((await revoked.json()).authenticated, false);
+        assert.equal(revoked.cookies.has(auth.COOKIE_NAME), false);
+    });
     await t.test("passwords and opaque sessions never stored in clear text", async () => {
         const raw = await fs.readFile(path.join(directory, ".higgsfield-security/admin.json"), "utf8");
         for (const secret of [password, session, recovery, process.env.OPEN_HIGGSFIELD_SETUP_TOKEN!]) assert.equal(raw.includes(secret), false);

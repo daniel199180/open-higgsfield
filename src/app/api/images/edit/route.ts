@@ -35,6 +35,7 @@ type EditorModel = {
     connectionId: string;
     aspectRatios: string[];
     resolutions: string[];
+    supportsQuality: boolean;
     supportsExpand: boolean;
     supportsMask: boolean;
 };
@@ -42,7 +43,8 @@ type EditorModel = {
 function isEditorCapability(capability: ModelCapabilities): capability is ModelCapabilities & { provider: EditorProvider; provider_model_id: string; provider_connection_id: string } {
     return !!capability.provider && EDITOR_PROVIDERS.includes(capability.provider as EditorProvider)
         && capability.provider_mode !== "video"
-        && (capability.media_slots.some((slot) => slot.kind === "image") || capability.id.includes(":image:"))
+        && (capability.media_slots.some((slot) => slot.kind === "image")
+            || (!["apimart", "openrouter"].includes(capability.provider) && capability.id.includes(":image:")))
         && typeof capability.provider_model_id === "string" && capability.provider_model_id.length > 0
         && typeof capability.provider_connection_id === "string" && capability.provider_connection_id.length > 0;
 }
@@ -63,6 +65,7 @@ function editorModel(capability: ModelCapabilities): EditorModel {
         aspectRatios: provider === "openai" ? [...ratios] : aspectRatios,
         resolutions: provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3
             ? capability.custom_fields.find(field => field.id === "resolution")?.options ?? [] : [],
+        supportsQuality: provider !== "apimart" || capability.custom_fields.some(field => field.id === "quality"),
         supportsExpand: provider === "openrouter",
         supportsMask: provider === "openrouter" || provider === "openai",
     };
@@ -172,8 +175,11 @@ async function editImage(req: NextRequest) {
         const provider = capability.provider;
         const nanoBanana = provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3;
         const resolution = nanoBanana ? oneText(form, "resolution", 20) : undefined;
-        const quality = nanoBanana ? undefined : oneText(form, "quality", 20);
-        if (!nanoBanana && (!qualities.some(value => value === quality) || !ratios.some(value => value === aspectRatio))) {
+        const options = editorModel(capability);
+        const quality = nanoBanana || !options.supportsQuality ? undefined : oneText(form, "quality", 20);
+        const allowedRatios = provider === "apimart" ? options.aspectRatios : ratios;
+        if ((quality !== undefined && !qualities.some(value => value === quality)) ||
+            (!nanoBanana && aspectRatio !== "auto" && !allowedRatios.some(value => value === aspectRatio))) {
             throw new ImageEditInputError("Elige opciones de edición válidas.");
         }
         const managedConnection = await getConnectionForProvider(provider, capability.provider_connection_id).catch(() => undefined);
@@ -204,8 +210,10 @@ async function editImage(req: NextRequest) {
                 OUTPAINT_RATIOS.includes(ratio as OutpaintRatio) && supportsOpenRouterEditOptions(chosen, quality, ratio, 2 + Number(!!reference), resolution))); }
             catch (error) { throw new ImageEditInputError(error instanceof Error ? error.message : "No se puede expandir este tamaño.", 400); }
         }
-        const effectiveAspectRatio = outpaintPlan?.ratio ?? (nanoBanana && aspectRatio === "auto"
-            ? closestEditRatio(supportedOpenRouterEditRatios(chosen), source.width, source.height) : aspectRatio);
+        const automaticRatios = nanoBanana ? supportedOpenRouterEditRatios(chosen)
+            : provider === "apimart" && !options.aspectRatios.includes("auto") ? options.aspectRatios : [];
+        const effectiveAspectRatio = outpaintPlan?.ratio ?? (automaticRatios.length && aspectRatio === "auto"
+            ? closestEditRatio(automaticRatios, source.width, source.height) : aspectRatio);
         if (provider === "openrouter" && !supportsOpenRouterEditOptions(chosen, quality, effectiveAspectRatio, 1 + Number(expanding || !!mask || !!comments.length) + Number(!!reference), resolution)) {
             throw new ImageEditInputError("El modelo de OpenRouter no admite estas referencias u opciones. Elige otra configuración.");
         }
@@ -265,6 +273,10 @@ async function editImage(req: NextRequest) {
             },
         });
         const task = getTask(taskId);
+        if (task && !outpaintPlan && (task.status === "CREATED" || task.status === "IN_PROGRESS")) {
+            return NextResponse.json({ taskId, rootTaskId, rootIndex, pending: true, modelId: model },
+                { status: 202, headers: { "Cache-Control": "private, no-store" } });
+        }
         if (task?.status !== "COMPLETED") throw new ImageEditInputError("El proveedor seleccionado no devolvió una imagen válida. Revisa el historial y el consumo antes de reintentar.", 502);
         let warning = "";
         if (outpaintPlan) {

@@ -326,8 +326,8 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     }, [tool, configured, model, outpaintQuoteRatio, quality, resolution, selectedModel?.provider, selectedModel?.providerModelId, selectedModel?.connectionId]);
 
     function centerVersion() {
-        const viewport = viewportRef.current;
-        const card = activeCardRef.current;
+        const viewport = layerViewportRef.current ?? viewportRef.current;
+        const card = viewport === layerViewportRef.current ? layerCanvasRef.current : activeCardRef.current;
         if (!viewport?.clientWidth || !card) return;
         const frame = viewport.getBoundingClientRect();
         const image = card.getBoundingClientRect();
@@ -336,16 +336,16 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
     }
 
     useEffect(() => {
-        const viewport = viewportRef.current;
-        const card = activeCardRef.current;
+        const viewport = layerViewportRef.current ?? viewportRef.current;
+        const card = layerCanvasRef.current ?? activeCardRef.current;
         if (!viewport || !card) return;
         const observer = new ResizeObserver(() => {
-            if (zoomRef.current === 100) centerVersion();
+            if (zoomRef.current === 100 && !pinch.current) centerVersion();
         });
         observer.observe(viewport);
         observer.observe(card);
         return () => observer.disconnect();
-    }, [currentTaskId, currentIndex, visibleHistory.length, busy, zoom]);
+    }, [currentTaskId, currentIndex, visibleHistory.length, busy, tool, reliableLayerSet]);
     useEffect(() => {
         const viewport = activeViewport();
         if (!viewport || !currentUrl) return;
@@ -361,11 +361,15 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         const viewport = activeViewport();
         const anchor = pendingZoomAnchor.current;
         if (!viewport || !anchor) return;
+        positionAnchor(viewport, anchor);
+        pendingZoomAnchor.current = null;
+    }, [zoom]);
+
+    function positionAnchor(viewport: HTMLElement, anchor: NonNullable<typeof pendingZoomAnchor.current>) {
         const bounds = anchor.target.getBoundingClientRect();
         viewport.scrollBy(bounds.left + bounds.width * anchor.fx - anchor.x,
             bounds.top + bounds.height * anchor.fy - anchor.y);
-        pendingZoomAnchor.current = null;
-    }, [zoom]);
+    }
     useEffect(() => {
         if (panMode || !panGesture.current) return;
         const viewport = activeViewport();
@@ -393,8 +397,112 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         setZoom(clamped);
     }
 
+    type Finger = { x: number; y: number };
+    const fingers = useRef(new Map<number, Finger>());
+    const pinch = useRef<{ distance: number; zoom: number; anchor: NonNullable<typeof pendingZoomAnchor.current> } | null>(null);
+    const tap = useRef<(Finger & { time: number }) | null>(null);
+    const previousTap = useRef<typeof tap.current>(null);
+    const ignoreClick = useRef(false);
+
+    function touchSpan() {
+        const [a, b] = fingers.current.values();
+        return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    }
+
+    function resetView() {
+        changeZoom(100);
+        requestAnimationFrame(centerVersion);
+    }
+
+    function startTouch(event: React.PointerEvent<HTMLDivElement>) {
+        if (event.pointerType !== "touch") return;
+        if (event.isPrimary) { fingers.current.clear(); pinch.current = null; }
+        const point = { x: event.clientX, y: event.clientY };
+        fingers.current.set(event.pointerId, point);
+        if (fingers.current.size === 1) {
+            ignoreClick.current = false;
+            tap.current = panMode && !(event.target as HTMLElement).closest("a,button")
+                ? { ...point, time: event.timeStamp } : null;
+            return;
+        }
+        event.stopPropagation();
+        event.preventDefault();
+        if (fingers.current.size !== 2) return;
+        const target = event.currentTarget === layerViewportRef.current ? layerCanvasRef.current : activeCardRef.current;
+        if (!target) return;
+        const bounds = target.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+
+        // The first finger may already have started an edit. Discard its preview.
+        if (drawing.current) {
+            drawing.current = false;
+            strokeGesture.current = null;
+            lastPoint.current = null;
+            restoreStrokes(dimensions.width, dimensions.height);
+        }
+        for (const drag of [layerDrag.current, textDrag.current]) {
+            if (drag) finishDrag(drag, () => {}, true);
+        }
+        layerDrag.current = textDrag.current = null;
+        borderDrag.current = null;
+        panGesture.current = null;
+        setDraggingCanvas(false);
+        tap.current = previousTap.current = null;
+        ignoreClick.current = true;
+        for (const id of fingers.current.keys()) event.currentTarget.setPointerCapture(id);
+        const { x, y, distance } = touchSpan();
+        pinch.current = { distance, zoom: zoomRef.current, anchor: {
+            target, x, y, fx: (x - bounds.left) / bounds.width, fy: (y - bounds.top) / bounds.height,
+        } };
+    }
+
+    function moveTouch(event: React.PointerEvent<HTMLDivElement>) {
+        if (!fingers.current.has(event.pointerId)) return;
+        const point = { x: event.clientX, y: event.clientY };
+        fingers.current.set(event.pointerId, point);
+        const start = tap.current;
+        if (start && Math.hypot(point.x - start.x, point.y - start.y) > 6) tap.current = null;
+        const gesture = pinch.current;
+        if (!gesture) return;
+        event.stopPropagation();
+        event.preventDefault();
+        if (fingers.current.size !== 2) return;
+        const { x, y, distance } = touchSpan();
+        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(gesture.zoom * distance / gesture.distance)));
+        const anchor = { ...gesture.anchor, x, y };
+        if (next === zoomRef.current && !pendingZoomAnchor.current) {
+            positionAnchor(event.currentTarget, anchor);
+        } else {
+            pendingZoomAnchor.current = anchor;
+            zoomRef.current = next;
+            setZoom(next);
+        }
+    }
+
+    function endTouch(event: React.PointerEvent<HTMLDivElement>) {
+        if (!fingers.current.delete(event.pointerId)) return;
+        if (pinch.current) {
+            event.stopPropagation();
+            if (!fingers.current.size) pinch.current = null;
+            return;
+        }
+        const start = tap.current;
+        const last = previousTap.current;
+        tap.current = null;
+        previousTap.current = null;
+        if (!start || event.type === "pointercancel" || event.timeStamp - start.time > 280) return;
+        if (last && start.time - last.time < 330 && Math.hypot(start.x - last.x, start.y - last.y) < 32) {
+            resetView();
+        } else previousTap.current = start;
+    }
+
+    const touchHandlers = {
+        onPointerDownCapture: startTouch, onPointerMoveCapture: moveTouch,
+        onPointerUpCapture: endTouch, onPointerCancelCapture: endTouch,
+    };
+
     function startPan(event: React.PointerEvent<HTMLDivElement>) {
-        if (!panMode || event.button !== 0 || (event.pointerType !== "mouse" && event.pointerType !== "pen")) return;
+        if (!panMode || event.button !== 0) return;
         if ((event.target as HTMLElement).closest("a")) return;
         const viewport = activeViewport();
         if (!viewport) return;
@@ -895,8 +1003,11 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
             {showHistory && <div aria-label="Historial de edición" className="flex max-h-[min(20dvh,128px)] shrink-0 flex-wrap gap-2 overflow-y-auto border-b border-white/10 p-3">{[...doc.history.entries].reverse().map((entry, position) => <button type="button" key={entry.id} disabled={busy || !doc.ready} onClick={() => doc.selectRevision(entry.id)} className={`rounded-lg border px-3 py-2 text-xs ${entry.id === doc.history.cursor ? "border-brand bg-primary/20" : "border-white/15"}`}>{doc.history.entries.length - position}. {entry.label}</button>)}</div>}
             <div className={`relative min-h-0 flex-1 ${styles.workspace} ${!doc.ready || busy ? "pointer-events-none" : ""}`}>
                 {!doc.ready && <div role="status" className="absolute inset-0 z-50 grid place-items-center bg-black/80">Abriendo edición guardada…</div>}
-                <main className="relative min-h-0 [container-type:size] min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_center,_#1c1c1c_0,_#0a0a0a_68%)]">
-                    {!currentUrl ? <div className="flex h-full items-center justify-center overflow-auto p-3"><div className="flex w-full max-w-lg flex-col items-center rounded-2xl border border-dashed border-white/20 bg-[#141414]/90 px-6 my-auto py-5 text-center"><div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-white/15 bg-[#1b1b1b]"><ImagePlus className="h-8 w-8 text-brand" /></div><h3 className="text-xl font-semibold">Tu lienzo está listo</h3><p className="mt-2 max-w-sm text-sm text-white/50">Abre un archivo de edición o selecciona una imagen para empezar uno nuevo.</p>{onRequestImage ? <button type="button" onClick={onRequestImage} className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Abrir archivos e imágenes</button> : <label className="mt-6 cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Subir imagen<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}</div></div> : <div ref={viewportRef} tabIndex={0} aria-label="Lienzo de versiones; usa la mano para arrastrar y Control o Comando con la rueda para hacer zoom" onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onClickCapture={(event) => { if (suppressCanvasClick.current) { event.preventDefault(); event.stopPropagation(); suppressCanvasClick.current = false; } }} className={`h-full w-full overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${(tool === "layers" || tool === "text") && layerTask && reliableLayerSet ? "hidden" : ""} ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing [&_button]:cursor-grabbing" : "cursor-grab [&_button]:cursor-grab"}` : ""}`}><div className="flex min-h-[250%] min-w-[250%] w-max items-center justify-center gap-8 p-16 sm:gap-10" style={{ zoom: zoom / 100 }}>{visibleHistory.map((item, position) => {
+                <main onClickCapture={event => {
+                    if (ignoreClick.current && event.detail) { event.preventDefault(); event.stopPropagation(); }
+                }} onPointerDownCapture={event => { if (event.pointerType !== "touch") ignoreClick.current = false; }}
+                    className="relative min-h-0 [container-type:size] min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_center,_#1c1c1c_0,_#0a0a0a_68%)]">
+                    {!currentUrl ? <div className="flex h-full items-center justify-center overflow-auto p-3"><div className="flex w-full max-w-lg flex-col items-center rounded-2xl border border-dashed border-white/20 bg-[#141414]/90 px-6 my-auto py-5 text-center"><div className="mb-5 grid h-16 w-16 place-items-center rounded-2xl border border-white/15 bg-[#1b1b1b]"><ImagePlus className="h-8 w-8 text-brand" /></div><h3 className="text-xl font-semibold">Tu lienzo está listo</h3><p className="mt-2 max-w-sm text-sm text-white/50">Abre un archivo de edición o selecciona una imagen para empezar uno nuevo.</p>{onRequestImage ? <button type="button" onClick={onRequestImage} className="mt-6 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Abrir archivos e imágenes</button> : <label className="mt-6 cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-[#005e79]">Subir imagen<input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" onChange={(event) => { void uploadSource(event.target.files?.[0]); event.target.value = ""; }} /></label>}</div></div> : <div ref={viewportRef} tabIndex={0} aria-label="Lienzo de versiones. Usa dos dedos para el zoom y doble toque con la mano para encuadrar." {...touchHandlers} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onClickCapture={(event) => { if (suppressCanvasClick.current) { event.preventDefault(); event.stopPropagation(); suppressCanvasClick.current = false; } }} className={`touch-none h-full w-full overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${(tool === "layers" || tool === "text") && layerTask && reliableLayerSet ? "hidden" : ""} ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing [&_button]:cursor-grabbing" : "cursor-grab [&_button]:cursor-grab"}` : ""}`}><div className="flex min-h-[250%] min-w-[250%] w-max items-center justify-center gap-8 p-16 sm:gap-10" style={{ zoom: zoom / 100 }}>{visibleHistory.map((item, position) => {
                         const selected = item.id === currentTaskId && item.index === currentIndex;
                         const expandingHere = selected && tool === "expand" && !panMode && dimensions.width > 0 && dimensions.height > 0;
                         const image = <div onPointerMove={moveTextDrag} onPointerUp={endTextDrag} onPointerCancel={endTextDrag} className={`relative inline-block align-middle ${selected ? "border border-brand shadow-[0_0_0_2px_rgba(16,204,242,.28),0_0_24px_rgba(16,204,242,.18)]" : "border border-transparent"}`}>
@@ -912,8 +1023,8 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                             <a href={`/api/download/${encodeURIComponent(item.id)}?index=${item.index}`} onClick={selected ? (event) => { event.preventDefault(); void downloadComposition(); } : undefined} download title={`Descargar ${item.label}`} aria-label={`Descargar ${item.label}`} className="absolute bottom-3 right-3 rounded-lg bg-black/75 p-2 text-white opacity-0 shadow-lg transition-opacity hover:bg-black focus:opacity-100 group-hover/image:opacity-100 group-focus-within/image:opacity-100"><Download className="h-4 w-4" /></a>
                         </article>;
                     })}{busy && <div role="status" className="flex h-48 w-48 shrink-0 flex-col items-center justify-center gap-3 rounded-2xl bg-[#0d1d24] text-center text-xs text-white/70"><Loader2 className="h-6 w-6 animate-spin text-brand" />{recoveringLayers ? "Recuperando capas sin regenerar…" : "Generando nueva versión…"}</div>}</div></div>}
-                    {(tool === "layers" || tool === "text") && layerTask && layerSet && reliableLayerSet && <div ref={layerViewportRef} tabIndex={0} aria-label="Mesa de trabajo de capas; selecciona y arrastra una capa" onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} className={`absolute inset-0 z-[5] flex items-center justify-center overflow-auto bg-[#090909] p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing" : "cursor-grab"}` : ""}`}>
-                        <div className="flex min-h-full min-w-full items-center justify-center" style={{ zoom: zoom / 100 }}>
+                    {(tool === "layers" || tool === "text") && layerTask && layerSet && reliableLayerSet && <div ref={layerViewportRef} tabIndex={0} aria-label="Mesa de trabajo de capas; selecciona y arrastra una capa" {...touchHandlers} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} className={`absolute inset-0 z-[5] touch-none overflow-auto bg-[#090909] p-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${panMode ? `select-none ${draggingCanvas ? "cursor-grabbing" : "cursor-grab"}` : ""}`}>
+                        <div className="flex w-max min-h-full min-w-full items-center justify-center" style={{ zoom: zoom / 100 }}>
                             <div ref={layerCanvasRef} className="relative shrink-0 overflow-hidden border border-white/15 bg-[#101010] bg-[linear-gradient(45deg,#171717_25%,transparent_25%),linear-gradient(-45deg,#171717_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#171717_75%),linear-gradient(-45deg,transparent_75%,#171717_75%)] bg-[length:24px_24px] shadow-2xl" style={{ width: `min(100cqw - 48px, (100cqh - 48px) * ${canvasWidth / canvasHeight}, 1000px)`, aspectRatio: `${canvasWidth} / ${canvasHeight}`, containerType: "inline-size" }} onPointerMove={(event) => { moveLayerDrag(event); moveTextDrag(event); }} onPointerUp={(event) => { endLayerDrag(event); endTextDrag(event); }} onPointerCancel={(event) => { endLayerDrag(event); endTextDrag(event); }} aria-label="Lienzo editable de capas">
                                 {orderedLayers.map((layer, orderIndex) => {
                                     const transform = layerTransform(layer.index);
@@ -933,7 +1044,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
                 </main>
                 <div className={styles.tools}>
                     <nav aria-label="Herramientas de edición" className="flex gap-0.5"><button type="button" aria-label="Mover lienzo con la mano" title="Mover lienzo con la mano" aria-pressed={panMode} disabled={!currentUrl} onClick={() => setPanMode(true)} className={`grid shrink-0 h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${panMode ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Hand className="h-5 w-5" /></button>{EDIT_TOOLS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-label={label} title={label} aria-pressed={!panMode && tool === id} disabled={!currentUrl || busy} onClick={() => selectTool(id)} className={`grid shrink-0 h-11 w-11 place-items-center rounded-xl transition-colors disabled:opacity-35 ${!panMode && tool === id ? "bg-primary text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`}><Icon className="h-5 w-5" /></button>)}</nav>
-                    {currentUrl && <div role="group" aria-label="Zoom del lienzo" className="flex shrink-0 items-center border-l border-white/10 pl-1"><button type="button" title="Alejar" aria-label="Alejar lienzo" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom - ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomOut className="h-4 w-4" /></button><button type="button" title="Restablecer zoom al 100 %" aria-label={`Zoom ${zoom} %, restablecer al 100 %`} onClick={() => { changeZoom(100); requestAnimationFrame(centerVersion); }} className="min-w-14 rounded-lg px-2 py-2 text-center text-xs font-semibold tabular-nums text-white hover:bg-white/10">{zoom}%</button><button type="button" title="Acercar" aria-label="Acercar lienzo" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomIn className="h-4 w-4" /></button><button type="button" title="Restablecer zoom" aria-label="Restablecer zoom" disabled={zoom === 100} onClick={() => { changeZoom(100); requestAnimationFrame(centerVersion); }} className="hidden h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30 sm:grid"><RotateCcw className="h-4 w-4" /></button></div>}
+                    {currentUrl && <div role="group" aria-label="Zoom del lienzo" className="flex shrink-0 items-center border-l border-white/10 pl-1"><button type="button" title="Alejar" aria-label="Alejar lienzo" disabled={zoom <= MIN_ZOOM} onClick={() => changeZoom(zoom - ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomOut className="h-4 w-4" /></button><button type="button" title="Restablecer zoom al 100 %" aria-label={`Zoom ${zoom} %, restablecer al 100 %`} onClick={resetView} className="min-w-14 rounded-lg px-2 py-2 text-center text-xs font-semibold tabular-nums text-white hover:bg-white/10">{zoom}%</button><button type="button" title="Acercar" aria-label="Acercar lienzo" disabled={zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + ZOOM_STEP)} className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30"><ZoomIn className="h-4 w-4" /></button><button type="button" title="Restablecer zoom" aria-label="Restablecer zoom" disabled={zoom === 100} onClick={resetView} className="hidden h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 disabled:opacity-30 sm:grid"><RotateCcw className="h-4 w-4" /></button></div>}
                     {currentUrl && <button type="button" className={styles.toggle} aria-label={folded ? "Mostrar opciones" : "Ocultar opciones"} aria-expanded={!folded} onClick={() => setFolded(value => !value)}>{folded ? <ChevronUp /> : <ChevronDown />}</button>}
                 </div>
                 <aside aria-label={`Opciones de ${activeTool.label}`} className={styles.options} data-folded={folded} hidden={!currentUrl}>

@@ -7,7 +7,7 @@ import { Smartphone, PanelsTopLeft, PanelLeftClose, PanelLeftOpen, Bot, CircleDo
 export type Workspace = "posts" | "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps" | "app";
 export type Destination = Workspace | "usage";
 
-export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { workspace: Workspace; expanded: boolean; onToggle: () => void; onSelect: (destination: Destination) => void }) {
+export function StudioNavigation({ workspace, onSelect, expanded, onToggle, bottomMenu }: { workspace: Workspace; bottomMenu: boolean; expanded: boolean; onToggle: () => void; onSelect: (destination: Destination) => void }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -86,8 +86,8 @@ export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { 
         </nav>
       </TooltipProvider>
     </aside>
-    <button ref={triggerRef} type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="studio-navigation" onClick={() => setOpen(true)} className="fixed left-4 top-4 z-40 grid md:hidden h-11 w-11 place-items-center rounded-2xl border border-white/15 bg-[#111111]/95 text-brand shadow-xl backdrop-blur transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-      <Menu size={20} aria-hidden="true" />
+    <button ref={triggerRef} type="button" aria-label="Abrir menú" aria-expanded={open} aria-controls="studio-navigation" onClick={() => setOpen(true)} className={`fixed z-40 grid place-items-center rounded-2xl border border-white/15 bg-[#111111]/95 text-brand shadow-xl backdrop-blur transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:hidden ${bottomMenu ? "bottom-[max(.75rem,env(safe-area-inset-bottom))] left-2 size-12" : "left-4 top-4 size-11"}`}>
+      <Menu size={bottomMenu ? 24 : 20} aria-hidden="true" />
     </button>
     {open && <>
       <button type="button" aria-label="Cerrar menú" onClick={() => setOpen(false)} className="fixed inset-0 z-60 bg-black/70 backdrop-blur-[3px]" />

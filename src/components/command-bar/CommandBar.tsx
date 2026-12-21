@@ -3,7 +3,7 @@ import { initialNano, nanoModel, NanoTools, processNano } from "@/components/Nan
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ChevronDown, History, Loader2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { AlertCircle, ChevronDown, History, Loader2, MessageCircle, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { generationErrorText, type GenerationErrorBody } from "@/lib/generation-error-text";
 import { submitVideo } from "@/lib/submit-video";
 import { useTranslations } from "next-intl";
@@ -1016,13 +1016,13 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             aria-label="Panel de generación"
             data-collapsed={composerCollapsed}
             className={composerCollapsed
-                ? "peer absolute right-4 top-4 z-20 flex max-w-[calc(100vw-5rem)] flex-col items-start md:right-auto md:left-4"
+                ? "peer z-20 flex shrink-0 flex-col max-md:border-t max-md:border-white/10 max-md:bg-[#101010] max-md:pb-[max(.75rem,env(safe-area-inset-bottom))] md:absolute md:top-4 md:left-4 md:max-w-[calc(100vw-5rem)] md:items-start"
                 : "absolute inset-y-0 right-0 z-20 flex w-[calc(100%-4rem)] flex-col border-l border-white/10 bg-[#101010] text-white md:relative md:right-auto md:w-[40%] md:min-w-[315px] md:shrink-0 md:border-r md:border-l-0"}
         >
             {!composerCollapsed && <button type="button" aria-label="Cerrar panel de generación"
                 onClick={() => setComposerCollapsed(true)}
                 className="absolute inset-y-0 right-full w-16 bg-black/60 backdrop-blur-sm md:hidden" />}
-            <div className={composerCollapsed ? "" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 md:px-5"}>
+            <div className={composerCollapsed ? "max-md:order-last max-md:pt-3 max-md:pr-3 max-md:pl-16" : "flex h-16 shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 md:px-5"}>
                 {!composerCollapsed && <h2 className="text-sm font-semibold">Panel de generación</h2>}
                 <button
                     type="button"
@@ -1030,9 +1030,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     aria-expanded={!composerCollapsed}
                     aria-controls="generation-composer"
                     onClick={() => setComposerCollapsed(current => !current)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-brand"
+                    className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#181818] px-3 text-xs font-semibold text-white/80 hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-brand ${composerCollapsed ? "max-md:h-12 max-md:w-full max-md:rounded-2xl max-md:border-transparent max-md:bg-brand max-md:text-base max-md:font-bold max-md:text-black max-md:active:brightness-90" : ""}`}
                 >
-                    {composerCollapsed ? <><PanelLeftOpen className="max-md:rotate-180" size={17} />Mostrar chat</> : <PanelLeftClose className="max-md:rotate-180" size={17} />}
+                    {composerCollapsed ? <><MessageCircle className="md:hidden" size={22} /><PanelLeftOpen className="hidden md:block" size={17} />Mostrar chat</> : <PanelLeftClose className="max-md:rotate-180" size={17} />}
                 </button>
             </div>
             {!composerCollapsed && activeChat && !historyOpen && mode !== "carousel" &&

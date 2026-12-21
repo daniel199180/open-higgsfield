@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Inbox, Download, Trash2, Clock, AlertCircle, Volume2, VolumeX, RefreshCw } from "lucide-react";
+import { Grid2X2, Grid3X3, Inbox, Download, Trash2, Clock, AlertCircle, Volume2, VolumeX, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { IMAGE_CAPABILITIES } from "@/models/capabilities/image";
 import { VIDEO_CAPABILITIES } from "@/models/capabilities/video";
@@ -19,6 +19,12 @@ interface ResultsGridProps {
 }
 
 const HISTORY_PAGE_SIZE = 24;
+const VIEW_KEY = "open-higgsfield:image-view";
+const imageViews = [
+    { id: "gallery", label: "Galería", icon: Grid2X2 },
+    { id: "thumb", label: "Miniaturas", icon: Grid3X3 },
+] as const;
+type ImageView = typeof imageViews[number]["id"];
 
 function formatFailureMessage(rawMessage: string | undefined, status: string | undefined): string {
     const raw = (rawMessage ?? "").trim();
@@ -42,6 +48,14 @@ function formatFailureMessage(rawMessage: string | undefined, status: string | u
 
 export function ResultsGrid({ mode }: ResultsGridProps) {
     const t = useTranslations("tasks");
+    const [view, setView] = useState<ImageView>(() => {
+        try { return window.localStorage.getItem(VIEW_KEY) === "thumb" ? "thumb" : "gallery"; }
+        catch { return "gallery"; }
+    });
+    function chooseView(next: ImageView) {
+        setView(next);
+        try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* Private browsing can block storage. */ }
+    }
     const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
     const { tasks: videoTasks, hasMore: hasMoreVideos, isValidating: loadingVideos } = useVideoTasks(mode === "video", historyLimit);
     const { tasks: imageTasks, hasMore: hasMoreImages, isValidating: loadingImages } = useImageTasks(mode === "image", historyLimit, true);
@@ -106,8 +120,22 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                     </div>
                 </div>
             ) : (
-                <div className="p-5">
-                    <div className="isolate flex flex-wrap gap-[18px]">
+                <div className={mode === "video" ? "p-5" : "px-2 sm:px-4"}>
+                    {mode === "image" && (
+                        <div className="sticky top-0 z-10 flex justify-center bg-black/95 py-2 backdrop-blur md:justify-end">
+                            <div role="group" aria-label="Vista de imágenes" className="flex gap-1 rounded-2xl border border-white/10 bg-[#101010] p-1">
+                                {imageViews.map(({ id, label, icon: Icon }) => (
+                                    <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}
+                                        className="flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white/60 hover:text-white aria-pressed:bg-brand/15 aria-pressed:text-brand">
+                                        <Icon size={18} aria-hidden="true" />{label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    <div className={mode === "video" ? "isolate flex flex-wrap gap-[18px]" : view === "thumb"
+                        ? "isolate grid grid-cols-[repeat(auto-fill,minmax(min(120px,30%),1fr))] gap-1"
+                        : "isolate grid grid-cols-[repeat(auto-fill,minmax(min(228px,45%),1fr))] gap-2 md:gap-3"}>
                         <AnimatePresence mode="popLayout">
                             {mode === "video" &&
                                 (videoTasks as VideoTask[]).map((task) => (
@@ -125,6 +153,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                             {mode === "image" &&
                                 (tasks as ImageTask[]).map((task) => (
                                     <ImageResultCard
+                                        view={view}
                                         key={task.task_id}
                                         task={task}
                                         onDelete={requestDelete}
@@ -332,15 +361,18 @@ function VideoResultCard({
 
 function ImageResultCard({
     task,
+    view,
     onDelete,
     onLightbox,
     t,
 }: {
     task: ImageTask;
+    view: ImageView;
     onDelete: (id: string, index?: number, onDeleted?: () => void) => void;
     onLightbox: (urls: string[], index: number, modelId?: string, prompt?: string, mediaType?: "image" | "video", sourceTaskId?: string, sourceIndex?: number) => void;
     t: ReturnType<typeof useTranslations<"tasks">>;
 }) {
+    const compact = view === "thumb";
     const [status, setStatus] = useState(task.status ?? task.freepik_status ?? "CREATED");
     const [images, setImages] = useState<string[]>(task.result_urls ?? []);
     const [errorMsg, setErrorMsg] = useState(task.error_message ?? "");
@@ -384,19 +416,19 @@ function ImageResultCard({
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="relative rounded-[18px] overflow-hidden shrink-0"
-                style={{ width: 320, aspectRatio: "4/3", background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.06)" }}
+                className="relative aspect-square min-w-0 overflow-hidden rounded-xl"
+                style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.06)" }}
             >
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                     <motion.div
-                        className="h-9 w-9 rounded-full"
+                        className={compact ? "size-5 rounded-full" : "size-9 rounded-full"}
                         style={{ border: "2.5px solid var(--brand)", borderTopColor: "transparent" }}
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                     />
                     <span className="text-[11px]" style={{ color: "rgba(244,247,251,.44)" }}>{t("status.IN_PROGRESS")}</span>
                 </div>
-                <div className="absolute bottom-2 left-2 text-[9px] font-bold px-2 py-0.5 rounded-md" style={{ background: "rgba(0,0,0,.5)", color: "rgba(244,247,251,.72)" }}>
+                <div hidden={compact} className="absolute bottom-2 left-2 right-2 truncate text-[9px] font-bold px-2 py-0.5 rounded-md" style={{ background: "rgba(0,0,0,.5)", color: "rgba(244,247,251,.72)" }}>
                     {modelLabel}
                 </div>
             </motion.div>
@@ -411,68 +443,56 @@ function ImageResultCard({
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="relative rounded-[18px] overflow-hidden shrink-0"
-                style={{ width: 320, aspectRatio: "4/3", background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.06)" }}
+                className="relative aspect-square min-w-0 overflow-hidden rounded-xl"
+                style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.06)" }}
             >
                 <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="text-center px-4">
-                        <AlertCircle className="h-6 w-6 mx-auto mb-1" style={{ color: "var(--destructive)" }} />
-                        <p className="text-[11px] line-clamp-3" style={{ color: "var(--destructive)" }}>{formatFailureMessage(errorMsg, status)}</p>
+                    <div className="min-w-0 px-2 text-center [overflow-wrap:anywhere]">
+                        <AlertCircle className={compact ? "hidden" : "mx-auto mb-1 size-6"} style={{ color: "var(--destructive)" }} />
+                        <p className={compact ? "mt-8 line-clamp-2 text-[10px]" : "line-clamp-3 text-[11px]"} style={{ color: "var(--destructive)" }}>{formatFailureMessage(errorMsg, status)}</p>
                     </div>
                 </div>
                 <div className="absolute top-2 right-2">
-                    <button onClick={() => void onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-amber-400" style={{ background: "rgba(0,0,0,.5)" }}>
+                    <button aria-label="Eliminar generación fallida" onClick={() => void onDelete(task.task_id)} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white hover:text-amber-400" style={{ background: "rgba(0,0,0,.5)" }}>
                         <Trash2 className="h-3.5 w-3.5" />
                     </button>
                 </div>
-                <div className="absolute bottom-2 left-2 text-[9px] font-bold px-2 py-0.5 rounded-md" style={{ background: "rgba(0,0,0,.5)", color: "rgba(244,247,251,.72)" }}>
+                <div hidden={compact} className="absolute bottom-2 left-2 right-2 truncate text-[9px] font-bold px-2 py-0.5 rounded-md" style={{ background: "rgba(0,0,0,.5)", color: "rgba(244,247,251,.72)" }}>
                     {modelLabel}
                 </div>
             </motion.div>
         );
     }
 
-    // Completed — render each image as separate card
+    const sensitive = task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:");
     return (
         <>
             {images.map((url, idx) => url && (
-                <div key={`${task.task_id}-${idx}`} className="relative max-w-full shrink-0">
-                <HiddenMedia hidden={task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:")} className="h-[240px] w-[240px] shrink-0">
-                <motion.div
-                    layout
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className="group relative rounded-[18px] overflow-hidden shrink-0 cursor-pointer"
-                    style={{ height: 240 }}
-                    onClick={() => onLightbox([url], 0, task.model_id, task.prompt, "image", task.task_id, idx)}
-                >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                        src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=gallery`}
-                        alt={task.prompt ?? `Imagen ${idx + 1}`}
-                        className="h-full w-auto max-w-full aspect-[auto_1/1] object-contain rounded-[18px]"
-                        loading="lazy"
-                        decoding="async"
-                    />
-
-                    {/* Hover overlay — Flask style */}
-                    <div
-                        className="absolute inset-0 rounded-[18px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-3 overflow-hidden"
-                        style={{ background: "linear-gradient(to bottom, rgba(0,0,0,.6) 0%, transparent 40%, transparent 60%, rgba(0,0,0,.7) 100%)" }}
-                    >
-                        <div className="flex items-start justify-end gap-1 min-w-0">
-                            <div className="flex items-center gap-1.5 shrink-0">
-                                <a href={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&download=1`} download aria-label="Descargar imagen original" title="Descargar imagen original" onClick={(e) => e.stopPropagation()} className="w-[34px] h-[34px] rounded-full grid place-items-center text-white" style={{ background: "rgba(0,0,0,.5)", backdropFilter: "blur(8px)" }}>
-                                    <Download className="h-3.5 w-3.5" />
-                                </a>
-                            </div>
-                        </div>
-                        <p className="text-[11px] line-clamp-1 leading-relaxed font-bold" style={{ color: "rgba(244,247,251,.86)" }}>{modelLabel}</p>
-                    </div>
-                </motion.div>
-                </HiddenMedia>
-                <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen" onClick={() => onDelete(task.task_id, idx, () => setImages(current => current.map((item, index) => index === idx ? "" : item)))} className="absolute left-2 top-2 z-20 grid h-[34px] w-[34px] place-items-center rounded-full bg-black/80 text-white hover:text-amber-400"><Trash2 className="h-4 w-4" /></button>
+                <div key={`${task.task_id}-${idx}`} className={compact
+                    ? "min-w-0 overflow-hidden rounded-lg bg-[#151515]"
+                    : "min-w-0 overflow-hidden rounded-2xl bg-[#151515] ring-1 ring-inset ring-white/10"}>
+                    <HiddenMedia hidden={sensitive} compact={compact} className="aspect-square w-full">
+                        <button type="button" className="block aspect-square w-full overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                            onClick={() => onLightbox([url], 0, task.model_id, task.prompt, "image", task.task_id, idx)}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=${view}`}
+                                alt={task.prompt || `Imagen ${idx + 1}`}
+                                className={compact ? "size-full object-cover" : "size-full object-contain"}
+                                loading="lazy"
+                                decoding="async"
+                            />
+                        </button>
+                    </HiddenMedia>
+                    {!compact && <div className="flex items-center pl-2.5">
+                        <span title={modelLabel} className="min-w-0 flex-1 truncate text-[11px] font-medium text-white/65">{modelLabel}</span>
+                        {!sensitive && <a href={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&download=1`} download aria-label="Descargar imagen original" title="Descargar imagen original" className="grid size-11 shrink-0 place-items-center text-white/80 hover:text-brand">
+                            <Download size={16} />
+                        </a>}
+                        <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen"
+                            onClick={() => onDelete(task.task_id, idx, () => setImages(current => current.map((item, index) => index === idx ? "" : item)))}
+                            className="grid size-11 shrink-0 place-items-center text-white/55 hover:text-amber-400"><Trash2 size={16} /></button>
+                    </div>}
                 </div>
             ))}
         </>

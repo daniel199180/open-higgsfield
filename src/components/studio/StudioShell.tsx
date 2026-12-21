@@ -175,7 +175,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
 
   return (
     <div className={`relative bg-black md:pl-[var(--studio-nav)] ${navExpanded ? "[--studio-nav:232px]" : "[--studio-nav:68px]"} ${viewportWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
-      <StudioNavigation workspace={workspace} expanded={navExpanded} onToggle={() => {
+      <StudioNavigation workspace={workspace} bottomMenu={workspace === "studio" && mode !== "audio"} expanded={navExpanded} onToggle={() => {
         setNavExpanded(!navExpanded);
         window.localStorage.setItem("open-higgsfield:nav-expanded", String(!navExpanded));
       }} onSelect={destination => { void selectNavigation(destination); }} />
@@ -191,9 +191,9 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
           workspace === "apis" ? <AdminConnectionsPanel onBack={() => navigateWorkspace("studio")} /> :
           workspace === "mcps" ? <McpServersPanel onBack={() => navigateWorkspace("studio")} /> :
             <div className="relative h-dvh overflow-hidden">
-              {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <div className="flex h-full">
+              {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <div className="flex h-full flex-col-reverse md:flex-row">
                 <CommandBar mode={mode} onModeChange={changeMode} />
-                <div className="min-w-0 flex-1 peer-data-[collapsed=true]:pt-16">
+                <div className="min-h-0 min-w-0 flex-1 md:peer-data-[collapsed=true]:pt-16">
                   {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid mode={mode} />}
                 </div>
               </div>}

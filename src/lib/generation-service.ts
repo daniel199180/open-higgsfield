@@ -1,3 +1,4 @@
+import { notifyCompleted } from "./push-notifications";
 import type { CanonicalMediaInputs, CanonicalParams } from "@/models/canonical";
 import type { ModelCapabilities } from "@/models/capabilities/types";
 import { attachGeneratedAssets } from "@/lib/generated-assets";
@@ -93,5 +94,6 @@ export async function submitGeneration(input: SubmitGenerationInput): Promise<st
     setTask(task);
     await saveTasks();
     if (submission.status !== "COMPLETED") startPolling(taskId);
+    else if (task.status === "COMPLETED") notifyCompleted(taskId, task.media_type);
     return taskId;
 }

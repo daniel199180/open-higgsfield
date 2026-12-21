@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
             }
             if (input.character.brandId && !(docs.get(`brand:${input.character.brandId}`) as BrandSystem | undefined)) throw new WorkflowError("El sistema de diseño ya no está disponible.", 400);
             const now = Date.now();
-            const character: Character = { ...input.character, id: previous?.id ?? crypto.randomUUID(), version: (previous?.version ?? 0) + 1,
+            const character: Character = { ...input.character, mcpOwnerId: previous?.mcpOwnerId, id: previous?.id ?? crypto.randomUUID(), version: (previous?.version ?? 0) + 1,
                 createdAt: previous?.createdAt ?? now, updatedAt: now };
             // A trained identity belongs to the exact reference set used for training.
             if (previous && ids.join(",") === previous.referenceAssetIds.join(",")) {

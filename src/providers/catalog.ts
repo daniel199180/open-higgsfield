@@ -354,11 +354,12 @@ function apimartCapabilities(connection: ProviderConnection, mediaType: MediaTyp
     // metadata checks plus the documented multimodal families so the UI does
     // not hide reference inputs when a catalog response omits those flags.
     const multimodalReferences = /seedance[-_.]?2(?:[.-]|$)|wan[-_.]?3(?:[.-]|$)|minimax[-_.]?h3|vidu[-_.]?q4/i.test(modelText);
-    const acceptsReferences = inputModes.includes("image") || supported.image_urls === true || supported.reference_images === true || multimodalReferences || isCarouselProviderModel("apimart", id, label);
+    const nano = image && id === "gemini-nano-banana-3";
+    const acceptsReferences = nano || inputModes.includes("image") || supported.image_urls === true || supported.reference_images === true || multimodalReferences || isCarouselProviderModel("apimart", id, label);
     const acceptsReferenceVideo = inputModes.includes("video") || supported.video_urls === true || multimodalReferences;
     const acceptsReferenceAudio = inputModes.includes("audio") || supported.audio_urls === true || supported.reference_audio === true || multimodalReferences;
-    const displayRatios = ratios.length ? ratios : image ? (isGptImage2 ? APIMART_GPT_IMAGE_2_RATIOS : ["1:1"]) : ["16:9", "9:16", "1:1"];
-    const displayResolutions = resolutions.length ? resolutions : image && isGptImage2 ? APIMART_GPT_IMAGE_2_RESOLUTIONS : [];
+    const displayRatios = nano ? ["1:1","1:4","1:8","2:3","3:2","3:4","4:1","4:3","4:5","5:4","8:1","9:16","16:9","21:9"] : ratios.length ? ratios : image ? (isGptImage2 ? APIMART_GPT_IMAGE_2_RATIOS : ["1:1"]) : ["16:9", "9:16", "1:1"];
+    const displayResolutions = nano ? ["1K","2K","4K","8K"] : resolutions.length ? resolutions : image && isGptImage2 ? APIMART_GPT_IMAGE_2_RESOLUTIONS : [];
     return baseCapability({
         id: runtimeId("apimart", mediaType, connection.id, id),
         label,
@@ -389,7 +390,11 @@ function apimartCapabilities(connection: ProviderConnection, mediaType: MediaTyp
             ? (() => {
                 const fields: CustomFieldCapability[] = [];
                 if (displayResolutions.length) fields.push({ id: "resolution", label: "Resolución", type: "select", options: displayResolutions, default: displayResolutions[0] });
-                appendImageParameterFields(fields, supported);
+                if (nano) {
+                    fields.push({id:"background", label:"Fondo",type:"select",options:["auto","transparent","opaque"],default:"auto"});
+                    fields.push({id:"thinking_level", label:"Razonamiento",type:"select",options:["minimal","medium","high"],default:"high"});
+                    fields.push({id:"search", label:"Búsqueda de Google",type:"select",options:["Sin búsqueda","Web","Web e imágenes"],default:"Sin búsqueda"});
+                } else appendImageParameterFields(fields, supported);
                 return fields;
             })()
             : [{ id: "generate_audio", label: "Generar audio", type: "checkbox", default: false }],

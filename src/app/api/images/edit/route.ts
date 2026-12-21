@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
@@ -63,11 +64,11 @@ function editorModel(capability: ModelCapabilities): EditorModel {
         providerModelId: capability.provider_model_id,
         connectionId: capability.provider_connection_id,
         aspectRatios: provider === "openai" ? [...ratios] : aspectRatios,
-        resolutions: provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3
+        resolutions: provider === "apimart" && capability.provider_model_id === "gemini-nano-banana-3" ? ["1K","2K","4K","8K"] : provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3
             ? capability.custom_fields.find(field => field.id === "resolution")?.options ?? [] : [],
         supportsQuality: provider !== "apimart" || capability.custom_fields.some(field => field.id === "quality"),
         supportsExpand: provider === "openrouter",
-        supportsMask: provider === "openrouter" || provider === "openai",
+        supportsMask: (provider === "apimart" && capability.provider_model_id === "gemini-nano-banana-3") || provider === "openrouter" || provider === "openai",
     };
 }
 
@@ -174,9 +175,12 @@ async function editImage(req: NextRequest) {
         if (!capability || !isEditorCapability(capability)) throw new ImageEditInputError("El modelo seleccionado ya no está disponible. Actualiza el catálogo y vuelve a intentarlo.");
         const provider = capability.provider;
         const nanoBanana = provider === "openrouter" && capability.provider_model_id === NANO_BANANA_3;
-        const resolution = nanoBanana ? oneText(form, "resolution", 20) : undefined;
+        const martNano = provider === "apimart" && capability.provider_model_id === "gemini-nano-banana-3";
+        const transparent = (nanoBanana || martNano) && form.get("background") === "transparent";
+        const resolution = nanoBanana || martNano ? oneText(form, "resolution", 20) : undefined;
         const options = editorModel(capability);
-        const quality = nanoBanana || !options.supportsQuality ? undefined : oneText(form, "quality", 20);
+        if (martNano && !options.resolutions?.includes(resolution ?? "")) throw new ImageEditInputError("Resolución inválida.");
+        const quality = nanoBanana || martNano || !options.supportsQuality ? undefined : oneText(form, "quality", 20);
         const allowedRatios = provider === "apimart" ? options.aspectRatios : ratios;
         if ((quality !== undefined && !qualities.some(value => value === quality)) ||
             (!nanoBanana && aspectRatio !== "auto" && !allowedRatios.some(value => value === aspectRatio))) {
@@ -217,8 +221,13 @@ async function editImage(req: NextRequest) {
         if (provider === "openrouter" && !supportsOpenRouterEditOptions(chosen, quality, effectiveAspectRatio, 1 + Number(expanding || !!mask || !!comments.length) + Number(!!reference), resolution)) {
             throw new ImageEditInputError("El modelo de OpenRouter no admite estas referencias u opciones. Elige otra configuración.");
         }
-        if ((mask || operation === "erase") && !["openrouter", "openai"].includes(provider)) {
+        if ((mask || operation === "erase") && !options.supportsMask) {
             throw new ImageEditInputError("Este proveedor admite edición con imagen de referencia, pero no máscaras. Elige OpenAI u OpenRouter para borrar o pintar zonas.");
+        }
+        if (martNano && mask) {
+            const pixels = source.width * source.height;
+            if (pixels < 250000 || pixels > 4194304 || Math.max(source.width,source.height) > Math.min(source.width,source.height)*8 || !(await sharp(source.png).stats()).isOpaque)
+                throw new ImageEditInputError("Para pintar con Nano Banana 3 usá una imagen opaca de 0,25 a 4,19 MP y proporción entre 1:8 y 8:1.");
         }
         const guide = provider === "openrouter"
             ? outpaintPlan ? await makeOutpaintGuide(source.png, outpaintPlan.provider) : mask || comments.length ? await editGuideForOpenRouter(source.png, mask, comments, source.width, source.height) : null
@@ -238,14 +247,16 @@ async function editImage(req: NextRequest) {
         ].filter(Boolean).join("\n\n") : [
             prompt,
             comments.length ? `Apply all numbered comments to the original image in one edit:\n${comments.map((item, index) => `${index + 1}. At marker ${index + 1} (${Math.round(item.x * 100)}% across, ${Math.round(item.y * 100)}% down): ${item.text}`).join("\n")}` : "",
-            operation === "erase" ? "Remove the object(s) inside every red painted area and reconstruct the background naturally. Keep all other content unchanged." : "",
+            operation === "erase" && martNano ? "Remove the masked objects and reconstruct the background naturally." : operation === "erase" ? "Remove the object(s) inside every red painted area and reconstruct the background naturally. Keep all other content unchanged." : "",
             guide ? "The first image is the original. The second is a guide with red painted areas and/or numbered markers. Use it only to locate changes. Do not include paint, markers or numbers in the output. Preserve unrelated parts as closely as possible. Any later image is an additional visual reference." : "Use the supplied image as the original. Preserve unrelated parts as closely as possible.",
         ].filter(Boolean).join("\n\n");
         const asReference = (data: Buffer) => providerImageReference(provider, data, "image/png", capability.provider_model_id);
+        const search = form.get("search");
         const imageMedia = {
             source: await asReference(source.png),
             ...(guide ? { region_guide: await asReference(guide) } : {}),
             ...(reference ? { reference: await asReference(reference.png) } : {}),
+            ...(martNano && mask ? { mask: await asReference(await sharp(mask).extractChannel("alpha").negate().png().toBuffer()) } : {}),
             ...(provider === "openai" && mask ? { mask: await asReference(mask) } : {}),
         };
         const openAiSize = OPENAI_IMAGE_SIZES[effectiveAspectRatio] ?? "auto";
@@ -257,7 +268,13 @@ async function editImage(req: NextRequest) {
                 prompt: editPrompt,
                 ...(provider === "openai" ? { size: openAiSize } : { aspect_ratio: effectiveAspectRatio }),
                 ...(resolution ? { resolution } : {}),
-                field_values: quality ? { quality, n: 1 } : { n: 1 },
+                field_values: {
+                    n: 1,
+                    ...(quality ? { quality } : {}),
+                    ...(transparent && !mask ? { background: "transparent" } : {}),
+                    ...(martNano ? { thinking_level: "high" } : {}),
+                    ...(martNano && !mask && (search === "Web" || search === "Web e imágenes") ? { search } : {}),
+                },
             },
             media: { images: imageMedia },
             reuseState: {

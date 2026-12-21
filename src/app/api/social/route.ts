@@ -14,6 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const brandSchema = z.object({
+    mcpOwnerId: z.string().optional().transform(() => undefined),
     id: z.uuid().optional(),
     name: z.string().trim().min(1).max(80),
     primaryColor: z.string().regex(/^#[\da-fA-F]{6}$/),
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
                 }
                 if (!previous && [...docs.keys()].filter(key => key.startsWith("brand:")).length >= 50) throw new WorkflowError("Alcanzaste el límite de sistemas de diseño.", 409);
                 const now = Date.now();
-                const brand: BrandSystem = { ...input.brand, references, paletteColors, additionalTypographies, negativePrompt: input.brand.negativePrompt ?? previous?.negativePrompt ?? "", logoAssetIds, logoAssetId: logoAssetIds[0], id: previous?.id ?? crypto.randomUUID(), createdAt: previous?.createdAt ?? now, updatedAt: now };
+                const brand: BrandSystem = { ...input.brand, mcpOwnerId: previous?.mcpOwnerId, references, paletteColors, additionalTypographies, negativePrompt: input.brand.negativePrompt ?? previous?.negativePrompt ?? "", logoAssetIds, logoAssetId: logoAssetIds[0], id: previous?.id ?? crypto.randomUUID(), createdAt: previous?.createdAt ?? now, updatedAt: now };
                 brand.composition = input.brand.composition ?? previous?.composition;
                 brand.subheadingFont = input.brand.subheadingFont ?? previous?.subheadingFont ?? input.brand.headingFont;
                 brand.secondaryBodyFont = input.brand.secondaryBodyFont ?? previous?.secondaryBodyFont ?? input.brand.bodyFont;
@@ -170,6 +171,7 @@ export async function POST(req: NextRequest) {
                 const now = Date.now();
                 const duplicate: BrandSystem = {
                     ...original,
+                    mcpOwnerId: undefined,
                     id: crypto.randomUUID(),
                     name,
                     references: original.references?.map(reference => ({ ...reference })),

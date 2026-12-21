@@ -5,7 +5,7 @@ import type { ProviderId } from "@/providers/types";
 export function acceptsInlineImageReference(provider: string | undefined, providerModelId?: string): boolean {
     return provider === "openrouter" || provider === "openai" || provider === "google-ai-studio" || provider === "google-vertex" || provider === "vercel-ai-gateway" ||
         provider === "openuncensored" ||
-        (provider === "apimart" && /^(?:doubao-)?seedream-5-0-pro$|^qwen-image-3\.0(?:-pro)?$/i.test(providerModelId ?? ""));
+        (provider === "apimart" && /^(?:doubao-)?seedream-5-0-pro$|^gemini-nano-banana-3$|^qwen-image-3\.0(?:-pro)?$/i.test(providerModelId ?? ""));
 }
 
 export async function providerImageReference(provider: ProviderId | undefined, image: Buffer, mimeType: "image/jpeg" | "image/png", providerModelId?: string): Promise<string> {

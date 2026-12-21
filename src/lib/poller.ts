@@ -1,3 +1,4 @@
+import { notifyCompleted } from "./push-notifications";
 /** Provider-neutral background polling for asynchronous generation tasks. */
 import { attachGeneratedAssets } from "@/lib/generated-assets";
 import { publicErrorMessage } from "@/lib/public-error";
@@ -98,6 +99,8 @@ export function startPolling(taskId: string) {
         if (result === "done") {
             activePollers.delete(taskId);
             await saveTasks();
+            const task = getTask(taskId);
+            if (task?.status === "COMPLETED") notifyCompleted(taskId, task.media_type);
             return;
         }
 

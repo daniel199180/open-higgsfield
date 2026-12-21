@@ -13,6 +13,7 @@ const serverSchema = z.object({
     id: z.string().uuid().optional(),
     name: z.string().trim().min(1).max(80),
     description: z.string().trim().max(300).default(""),
+    sharedLibrary: z.boolean().default(false),
     enabled: z.boolean().default(true),
     connectionId: z.string().uuid(),
     imageModelIds: z.array(z.string().min(1).max(500)).max(50).default([]),

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateMcpServer, touchMcpServer, type McpServerConfig } from "@/lib/mcp-server-store";
 import { bearerToken, imagePreviewContent, signedMediaUrl, taskBelongsToServer, taskMediaPaths } from "@/lib/mcp-runtime";
+import { applyLibrary, callLibrary, libraryTools } from "@/lib/mcp-library";
 import { findCapability } from "@/providers/catalog";
 import { submitGeneration } from "@/lib/generation-service";
 import { getTask, initStore } from "@/lib/task-store";
@@ -19,6 +20,8 @@ type RpcId = string | number | null;
 type RpcRequest = { jsonrpc?: string; id?: RpcId; method?: string; params?: unknown };
 
 const generationSchema = z.object({
+    character_id: z.uuid().optional(),
+    design_system_id: z.uuid().optional(),
     model: z.string().min(1).max(500).optional(),
     prompt: z.string().trim().min(1).max(20000),
     negative_prompt: z.string().max(10000).optional(),
@@ -52,6 +55,8 @@ async function generationTool(server: McpServerConfig, mediaType: "image" | "vid
     const ids = mediaType === "image" ? server.imageModelIds : server.videoModelIds;
     const models = (await Promise.all(ids.map((id) => findCapability(mediaType, id)))).filter((item): item is ModelCapabilities => Boolean(item));
     const properties: Record<string, unknown> = {
+        character_id: { type: "string", format: "uuid", description: "Personaje de list_characters." },
+        design_system_id: { type: "string", format: "uuid", description: "Marca de list_design_systems." },
         prompt: { type: "string", description: "Descripción de lo que se debe generar." },
         model: { type: "string", enum: models.map((model) => model.id), description: models.map((model) => `${model.id}: ${modelDescription(model)}`).join(" | ") },
         negative_prompt: { type: "string", description: "Elementos que deben evitarse." },
@@ -82,7 +87,7 @@ async function listTools(server: McpServerConfig) {
         description: "Consulta el estado y obtiene los archivos de una generación iniciada por este MCP.",
         inputSchema: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"], additionalProperties: false },
     });
-    return tools;
+    return [...tools,...libraryTools];
 }
 
 async function validateRemoteUrls(values: Array<string | undefined>) {
@@ -122,8 +127,10 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
         images: input.input_image_url && firstImageSlot ? { [firstImageSlot.id]: input.input_image_url } : undefined,
         reference_images: [...(!firstImageSlot && input.input_image_url ? [input.input_image_url] : []), ...(input.reference_image_urls ?? [])],
     };
+    try { await applyLibrary(server,input,capability,params,media,mediaType==="video"); }
+    catch { return textResult("Revisa los identificadores, el límite de texto y las referencias admitidas por el modelo. No se solicitó la generación.",true); }
     try {
-        const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: { mcpServerId: server.id } });
+        const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: { mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id } });
         return textResult({ task_id: taskId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
     } catch (error) { return textResult(publicErrorMessage(error), true); }
 }
@@ -158,7 +165,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
     if (message.method === "initialize") return response(message.id, {
         protocolVersion: "2025-06-18",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: server.name, version: "1.0.0", description: server.description || undefined },
+        serverInfo: { name: server.name, version: "1.1.0", description: server.description || undefined },
     });
     if (message.method === "notifications/initialized") return new NextResponse(null, { status: 202 });
     if (message.method === "ping") return response(message.id, {});
@@ -166,6 +173,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
     if (message.method === "tools/call") {
         const call = z.object({ name: z.string(), arguments: z.unknown().optional() }).safeParse(message.params);
         if (!call.success) return rpcError(message.id, -32602, "Parámetros inválidos.");
+        if (libraryTools.some(tool=>tool.name===call.data.name)) {
+            try { return response(message.id,textResult(await callLibrary(server,call.data.name,call.data.arguments))); }
+            catch (error) { return response(message.id,textResult(error instanceof z.ZodError ? "Datos inválidos. Revisa los campos de la herramienta." : "No se pudo acceder a la biblioteca. Verifica permisos, referencias y límites.",true)); }
+        }
         if (call.data.name === "generate_image" && server.imageModelIds.length) return response(message.id, await submit(server, "image", call.data.arguments));
         if (call.data.name === "generate_video" && server.videoModelIds.length) return response(message.id, await submit(server, "video", call.data.arguments));
         if (call.data.name === "get_generation") return response(message.id, await getGeneration(req, server, call.data.arguments));

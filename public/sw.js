@@ -13,3 +13,17 @@ self.addEventListener("fetch", event => {
 <main><strong>OpenCreativity</strong><h1>Sin conexión</h1><p>Conectate a internet para abrir el estudio y acceder a tus archivos.</p><a href="">Volver a intentar</a></main></html>`,
         { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } })));
 });
+
+self.addEventListener("push", event => {
+    const data = event.data?.json() ?? {};
+    event.waitUntil(self.registration.showNotification("OpenCreativity", {
+        body: data.body || "Tu generación está lista.", tag: data.tag, icon: "/app-180.png",
+    }));
+});
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
+        const studio = windows.find(client => new URL(client.url).pathname === "/es");
+        return studio ? studio.focus() : self.clients.openWindow("/es");
+    }));
+});

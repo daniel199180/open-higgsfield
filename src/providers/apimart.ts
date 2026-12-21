@@ -75,17 +75,24 @@ function assets(value: unknown, result: GeneratedAsset[] = []): GeneratedAsset[]
 
 function imagePayload(request: ProviderGenerationRequest): Record<string, unknown> {
     const values = request.params.field_values ?? {};
-    const references = getMediaUrls(request.media);
+    const nano = request.providerModelId === "gemini-nano-banana-3";
+    const mask = nano ? request.media.images?.mask : undefined;
+    const references = getMediaUrls(request.media).filter(url => url !== mask);
+    const search = nano && !mask && (values.search === "Web" || values.search === "Web e imágenes");
     return Object.fromEntries(Object.entries({
         model: request.providerModelId,
         prompt: request.params.prompt,
-        size: request.params.size || request.params.aspect_ratio || undefined,
+        size: mask ? undefined : request.params.size || request.params.aspect_ratio || undefined,
+        mask_url: mask,
+        thinking_level: nano ? values.thinking_level : undefined,
+        google_search: search || undefined,
+        google_image_search: search && values.search === "Web e imágenes" || undefined,
         resolution: request.params.resolution || undefined,
         quality: values.quality || undefined,
         complexity: values.complexity || undefined,
         output_format: values.output_format || undefined,
         output_compression: values.output_compression === undefined ? undefined : Number(values.output_compression),
-        background: values.background || undefined,
+        background: mask ? undefined : values.background || undefined,
         frame_count: values.frame_count === undefined ? undefined : Number(values.frame_count),
         frame_duration_ms: values.frame_duration_ms === undefined ? undefined : Number(values.frame_duration_ms),
         n: Number(values.n ?? 1),

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, readJsonBody, securityError } from "@/lib/api-security";
 import { generationEndpoint } from "@/lib/generation-request";
-import { decomposeImage, editImageLayer, ImageLayerError, normalizeLayerTask, listRecoverableLayerJobs, recoverLayerDecomposition } from "@/lib/image-layers";
+import { nanoExport, decomposeImage, editImageLayer, ImageLayerError, normalizeLayerTask, listRecoverableLayerJobs, recoverLayerDecomposition } from "@/lib/image-layers";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -10,7 +10,15 @@ export const maxDuration = 300;
 const requestSchema = z.discriminatedUnion("operation", [
     z.object({ operation: z.literal("recover"), jobId: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
     z.object({
+        operation: z.enum(["svg","upscale"]),
+        source: z.object({ type: z.literal("task"), taskId: z.string().min(1).max(100), index: z.number().int().min(0).max(9) }).strict(),
+        size: z.enum(["1K","2K","4K","8K"]),
+        prompt: z.string().max(3000).optional(),
+    }).strict(),
+    z.object({
         operation: z.literal("decompose"),
+        model: z.enum(["seedream-5-0-pro","gemini-nano-banana-3"]).optional(),
+        count: z.number().int().min(3).max(6).optional(),
         source: z.object({ type: z.literal("task"), taskId: z.string().min(1).max(100), index: z.number().int().min(0).max(9) }).strict(),
         prompt: z.string().max(3000).optional(),
         size: z.enum(["auto", "1K", "1.5K", "2K"]).optional(),
@@ -45,12 +53,16 @@ async function handleRequest(req: NextRequest) {
         const input = requestSchema.parse(await readJsonBody(req));
         if (input.operation === "recover") return NextResponse.json(await recoverLayerDecomposition(input.jobId), { status: 201, headers: { "Cache-Control": "private, no-store" } });
         if (input.operation === "decompose") {
-            const result = await decomposeImage(input.source.taskId, input.source.index, input.prompt?.trim() ?? "", input.size ?? "auto");
+            const result = await decomposeImage(input.source.taskId, input.source.index, input.prompt?.trim() ?? "", input.size ?? "auto", input.model, input.count);
             return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "private, no-store" } });
         }
         if (input.operation === "normalize") {
             const result = await normalizeLayerTask(input.layerTaskId);
             return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "private, no-store" } });
+        }
+        if (input.operation !== "edit-layer") {
+            const result = await nanoExport(input.source.taskId, input.source.index, input.operation, input.size, input.prompt?.trim() ?? "");
+            return NextResponse.json(result, { status: 201 });
         }
         const result = await editImageLayer(input.layerTaskId, input.layerIndex, input.prompt);
         return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "private, no-store" } });

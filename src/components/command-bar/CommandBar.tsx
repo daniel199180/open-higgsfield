@@ -1,4 +1,5 @@
 "use client";
+import { initialNano, nanoModel, NanoTools, processNano } from "@/components/NanoTools";
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -56,7 +57,7 @@ import { isCarouselModel } from "@/social/carousel-models";
 const schema = z.object({ prompt: z.string() });
 type FormData = z.infer<typeof schema>;
 
-async function waitForImageResult(taskId: string, onProgress: (message: string) => void): Promise<Blob> {
+async function waitForImageTask(taskId: string, onProgress: (message: string) => void): Promise<void> {
     const maxAttempts = 150;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const response = await fetch("/api/image-tasks", { cache: "no-store" });
@@ -65,14 +66,19 @@ async function waitForImageResult(taskId: string, onProgress: (message: string) 
         const task = tasks.find(item => item.task_id === taskId);
         if (task?._done || ["COMPLETED", "FAILED", "ERROR", "CANCELLED"].includes(task?.status ?? "")) {
             if (task.status !== "COMPLETED" || !task.result_urls?.[0]) throw new Error(task.error_message || "La imagen base no se pudo generar; no se crearán las variantes.");
-            const imageResponse = await fetch(`/api/download/${encodeURIComponent(taskId)}?index=0`, { cache: "no-store" });
-            if (!imageResponse.ok) throw new Error("No se pudo leer la imagen base para adaptar los formatos.");
-            return imageResponse.blob();
+            return;
         }
         onProgress(`Esperando la imagen principal (${Math.min(attempt + 1, maxAttempts)}/${maxAttempts})…`);
         await new Promise(resolve => window.setTimeout(resolve, 2000));
     }
     throw new Error("La imagen principal sigue procesándose. Revisa la galería; puedes volver a intentar las variantes cuando termine.");
+}
+
+async function waitForImageResult(taskId: string, onProgress: (message: string) => void): Promise<Blob> {
+    await waitForImageTask(taskId, onProgress);
+    const response = await fetch(`/api/download/${encodeURIComponent(taskId)}?index=0`, { cache: "no-store" });
+    if (!response.ok) throw new Error("No se pudo leer la imagen base para adaptar los formatos.");
+    return response.blob();
 }
 
 interface ImageRequest {
@@ -110,6 +116,8 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
     // ── Image state ──
     const firstImageId = Object.keys(IMAGE_CAPABILITIES)[0];
+    const [nanoOptions,setNanoOptions] = useState(initialNano);
+    const [nanoResult,setNanoResult] = useState<{href:string;external:boolean}>();
     const [imageModelId, setImageModelId] = useState(firstImageId);
     // Never silently pick a provider default (many default to 16:9). The user chooses the canvas.
     const [selectedImageFormats, setSelectedImageFormats] = useState<string[]>([]);
@@ -242,6 +250,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const videoModel = VIDEO_CAPABILITIES[videoModelId] ?? VIDEO_CAPABILITIES[firstVideoId];
     const videoOverrides = getVideoOverrides(videoModelId);
     const imageModel = IMAGE_CAPABILITIES[imageModelId] ?? IMAGE_CAPABILITIES[firstImageId];
+    const nano = mode === "image" && imageModel.provider_model_id?.endsWith(nanoModel);
     const imageEditVariant = getEditVariant(imageModel);
     const hasSelectedActiveApi = hasActiveModelApi(mode === "video" ? videoModel : imageModel);
 
@@ -481,6 +490,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     }, [videoModelId, firstVideoId]);
 
     const handleImageModelChange = useCallback((id: string) => {
+        setNanoOptions(initialNano);
         const previousModel = IMAGE_CAPABILITIES[imageModelId] ?? IMAGE_CAPABILITIES[firstImageId];
         const previousEditVariant = getEditVariant(previousModel);
         const previousSlots: MediaSlotCapability[] = [
@@ -951,7 +961,16 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     return result.task_id;
                 };
 
+                const extra = nano && nanoOptions.operation ? nanoOptions : undefined;
+                if (extra) setNanoOptions(initialNano);
                 const baseTaskId = await submitImage(sizeAspect, data.prompt);
+                if (extra) {
+                    await waitForImageTask(baseTaskId, progress => updateImageRequest({ progress }));
+                    updateImageRequest({progress:"Procesando en APIMart…"});
+                    const result = await processNano(extra,baseTaskId,0);
+                    await revalidateImageTasks();
+                    setNanoResult({href:result.url ?? `?workspace=editor&task=${encodeURIComponent(baseTaskId)}&index=0`,external:!!result.url});
+                }
                 if (hasVariants && referenceSlot) {
                     const reference = await waitForImageResult(baseTaskId, progress => updateImageRequest({ progress }));
                     for (const [index, [ratio, label]] of variants.entries()) {
@@ -1049,6 +1068,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 )}
             </AnimatePresence>
 
+            {nanoResult && <div className="mx-4 flex items-center justify-between gap-2 text-sm text-brand"><a className="py-3" href={nanoResult.href} rel="noopener noreferrer" target={nanoResult.external?"_blank":undefined}>{nanoResult.external?"Abrir descarga temporal de APIMart":"Abrir capas en el editor"}</a><button type="button" className="size-11" aria-label="Descartar enlace" onClick={()=>setNanoResult(undefined)}>×</button></div>}
             {!composerCollapsed && imageRequests.length > 0 && (
                 <ul aria-label="Solicitudes de imagen" aria-live="polite" className="mx-4 mt-2 max-h-[22dvh] shrink-0 space-y-2 overflow-y-auto">
                     {imageRequests.map(request => (
@@ -1353,6 +1373,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                 </>
                             ) : (
                                 <>
+                                    {nano && <NanoTools value={nanoOptions} change={setNanoOptions}/>}
                                     <ImageModelPill
                                         modelId={imageModelId}
                                         onModelChange={handleImageModelChange}

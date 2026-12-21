@@ -9,6 +9,7 @@ export interface McpServerConfig {
     description: string;
     enabled: boolean;
     connectionId: string;
+    sharedLibrary?: boolean;
     imageModelIds: string[];
     videoModelIds: string[];
     tokenHash: string;
@@ -60,6 +61,7 @@ export async function createMcpServer(input: {
     description: string;
     enabled: boolean;
     connectionId: string;
+    sharedLibrary?: boolean;
     imageModelIds: string[];
     videoModelIds: string[];
 }): Promise<{ server: PublicMcpServerConfig; token: string }> {
@@ -85,6 +87,7 @@ export async function updateMcpServer(id: string, input: {
     description: string;
     enabled: boolean;
     connectionId: string;
+    sharedLibrary?: boolean;
     imageModelIds: string[];
     videoModelIds: string[];
     rotateToken?: boolean;

@@ -1,9 +1,11 @@
+import { notifyCompleted } from "./push-notifications";
 import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { getConnectionForProvider, type ProviderConnection } from "@/lib/connection-store";
+import { assertSafeRemoteUrl } from "./safe-url";
 import { downloadPublicMedia } from "@/lib/media-download";
 import { saveDownload } from "@/lib/upload";
 import { getTask, getStore, initStore, saveTasks, setTask } from "@/lib/task-store";
@@ -15,6 +17,7 @@ import { STORAGE_ROOT } from "@/lib/storage-paths";
 import { withOrthographyReview } from "@/lib/prompt-quality";
 
 const MODEL = "seedream-5-0-pro";
+const NANO = "gemini-nano-banana-3";
 const MAX_POLL_MS = 240_000;
 
 export class ImageLayerError extends Error {
@@ -56,7 +59,7 @@ async function requestJson(url: string, connection: ProviderConnection, init: Re
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload || typeof payload !== "object" || Array.isArray(payload) || "error" in payload) {
         if (response.status === 401) throw new ImageLayerError("APIMart rechazó la clave. Revisa la conexión de APIMart.", 401);
-        throw new ImageLayerError("APIMart rechazó la descomposición en capas.", 502);
+        throw new ImageLayerError("APIMart rechazó la operación. Revisá la imagen y las opciones elegidas.", 502);
     }
     return payload as JsonRecord;
 }
@@ -187,13 +190,23 @@ function parseSize(value: unknown, fallback: { width: number; height: number }) 
     return fallback;
 }
 
-export function parseLayerDecomposition(payload: JsonRecord, sourceWidth: number, sourceHeight: number): { urls: string[]; layers: ImageLayerMetadata[]; canvasSize: { width: number; height: number }; baseProviderIndex: number } | null {
+export function parseLayerDecomposition(payload: JsonRecord, sourceWidth: number, sourceHeight: number, model: string = MODEL): { urls: string[]; layers: ImageLayerMetadata[]; canvasSize: { width: number; height: number }; baseProviderIndex: number } | null {
     const body = taskBody(payload);
     const result = body.result ?? body.output ?? body.data ?? body;
-    const entries = outputEntries(result);
+    const images = (result as JsonRecord | null)?.images;
+    const entries = model === NANO && Array.isArray(images)
+        ? images.flatMap(item => {
+            const urls = item?.url ?? item;
+            const list = Array.isArray(urls) ? urls : [urls];
+            return list.map(value => {
+                const url = urlFromValue(value);
+                if (!url) throw new ImageLayerError("APIMart devolvió un archivo incompleto.", 502);
+                return { url } as OutputEntry;
+            });
+        }) : outputEntries(result);
     const urls = entries.map((entry) => entry.url);
     const rawLayers = (result && typeof result === "object" && !Array.isArray(result) ? (result as JsonRecord).layers : undefined) ?? body.layers;
-    const layerRows = Array.isArray(rawLayers) ? rawLayers : [];
+    const layerRows = model !== NANO && Array.isArray(rawLayers) ? rawLayers : [];
     const metadataRows = layerRows.length ? layerRows : entries.map((entry) => entry.record ?? {});
     if (!urls.length) return null;
     const baseProviderIndex = metadataRows.findIndex((row) => !!row && typeof row === "object" && !Array.isArray(row) && isBaseRecord(row as JsonRecord));
@@ -376,22 +389,22 @@ export async function fitLayerToBounds(buffer: Buffer, layer: ImageLayerMetadata
     return { buffer: await sharp(buffer, { limitInputPixels: 40_000_000, failOn: "error" }).resize(targetWidth, targetHeight, { fit: "fill" }).png().toBuffer(), boundingBox, boundingBoxSource: source };
 }
 
-async function poll(connection: ProviderConnection, providerTaskId: string, sourceWidth: number, sourceHeight: number, onCompleted?: (payload: JsonRecord) => Promise<void>): Promise<{ urls: string[]; layers: ImageLayerMetadata[]; canvasSize: { width: number; height: number }; baseProviderIndex: number }> {
+async function poll(connection: ProviderConnection, providerTaskId: string, sourceWidth: number, sourceHeight: number, onCompleted?: (payload: JsonRecord) => Promise<void>, model: string = MODEL): Promise<{ urls: string[]; layers: ImageLayerMetadata[]; canvasSize: { width: number; height: number }; baseProviderIndex: number }> {
     const started = Date.now();
     for (;;) {
         const payload = await requestJson(`/v1/tasks/${encodeURIComponent(providerTaskId)}?language=es`, connection);
         const body = taskBody(payload);
         const status = String(body.status ?? "").toLowerCase();
-        if (["failed", "error", "cancelled", "canceled"].includes(status)) throw new ImageLayerError("APIMart no pudo separar la imagen en capas.", 502);
+        if (["failed", "error", "cancelled", "canceled"].includes(status)) throw new ImageLayerError("APIMart no pudo procesar la imagen.", 502);
         const completed = ["completed", "success", "succeeded", "done"].includes(status);
         if (completed) await onCompleted?.(payload);
-        const parsed = parseLayerDecomposition(payload, sourceWidth, sourceHeight);
+        const parsed = parseLayerDecomposition(payload, sourceWidth, sourceHeight, model);
         if (completed) {
             if (parsed) return parsed;
-            throw new ImageLayerError("APIMart terminó la tarea sin devolver capas válidas.", 502);
+            throw new ImageLayerError("APIMart terminó la tarea sin devolver archivos válidos.", 502);
         }
         if (parsed && !["pending", "processing", "submitted", "queued", "in_progress"].includes(status)) return parsed;
-        if (Date.now() - started > MAX_POLL_MS) throw new ImageLayerError("APIMart tardó demasiado en separar la imagen. Revisa el historial antes de reintentar.", 504);
+        if (Date.now() - started > MAX_POLL_MS) throw new ImageLayerError("APIMart tardó demasiado en procesar la imagen. Revisa el historial antes de reintentar.", 504);
         await new Promise((resolve) => setTimeout(resolve, 2500));
     }
 }
@@ -415,13 +428,14 @@ async function persistLayerTask(args: { sourceTask?: ImageTask; parentTaskId: st
     const events: TaskEvent[] = [{ type: "completed", media_type: "image", result_urls: paths.map((_, index) => `/api/download/${taskIdValue}?index=${index}`), result_count: paths.length, has_download: true }];
     const task = {
         task_id: taskIdValue, company_id: args.sourceTask?.company_id, status: "COMPLETED", freepik_status: "COMPLETED", provider_id: "apimart" as const, internal_kind: "layer" as const,
-        provider_model_id: MODEL, provider_connection_id: args.connectionId, prompt: args.prompt || "Separar imagen en capas", model_id: `apimart:image:${MODEL}`,
+        provider_model_id: args.layerSet.model, provider_connection_id: args.connectionId, prompt: args.prompt || "Separar imagen en capas", model_id: `apimart:image:${args.layerSet.model}`,
         provider_task_id: args.providerTaskId,
         created_at: new Date().toISOString(), media_type: "image" as const, result_paths: paths, result_urls: paths.map((_, index) => `/api/download/${taskIdValue}?index=${index}`),
         reuse_state: { edit_root_task_id: root, edit_root_index: rootIndex, edit_parent_task_id: args.parentTaskId, edit_parent_index: args.parentIndex, edit_mode: args.mode, edit_instruction: args.prompt, layer_source_task_id: sourceTaskId, layer_source_index: sourceIndex, layer_set: args.layerSet },
         events, _done: true,
     } as ImageTask & { events: TaskEvent[]; _done: boolean };
     setTask(task); await saveTasks();
+    if (args.mode !== "layer-normalize") notifyCompleted(taskIdValue, "layers");
     return { task, imageUrl: `/api/download/${taskIdValue}?index=0` };
 }
 
@@ -449,7 +463,7 @@ export async function normalizeLayerTask(layerTaskId: string): Promise<{ taskId:
     return { taskId: saved.task.task_id, layers: (saved.task.reuse_state?.layer_set as ImageLayerSet).layers };
 }
 
-export async function decomposeImage(taskIdValue: string, index: number, prompt: string, size: string): Promise<{ taskId: string; imageUrl: string; layers: ImageLayerMetadata[] }> {
+export async function decomposeImage(taskIdValue: string, index: number, prompt: string, size: string, model: string = MODEL, count = 4): Promise<{ taskId: string; imageUrl: string; layers: ImageLayerMetadata[] }> {
     const source = await sourceData(taskIdValue, index);
     if (source.width * source.height < 262_144 || source.width * source.height > 36_000_000 || source.png.length > 30 * 1024 * 1024) throw new ImageLayerError("Para separar capas, la imagen debe tener entre 262.144 y 36 millones de píxeles y pesar hasta 30 MB.");
     const recoverable = await listRecoverableLayerJobs(taskIdValue, index);
@@ -457,18 +471,21 @@ export async function decomposeImage(taskIdValue: string, index: number, prompt:
     await assertLayerDiskSpace();
     const connection = await getConnectionForProvider("apimart");
     if (!connection?.credentials.apiKey) throw new ImageLayerError("Conecta APIMart antes de separar imágenes en capas.", 400);
-    const payload = await requestJson("/v1/images/generations", connection, { method: "POST", body: JSON.stringify({ model: MODEL, prompt: prompt ? withOrthographyReview(prompt, 3000) : undefined, image_urls: [`data:image/png;base64,${source.png.toString("base64")}`], layer_decomposition: true, size: ["auto", "1K", "1.5K", "2K"].includes(size) ? size : "auto", output_format: "png" }) });
+    const request = model === NANO ? nanoRequest(source.png, "decompose", size, prompt, count)
+        : { model: MODEL, prompt: prompt ? withOrthographyReview(prompt, 3000) : undefined, image_urls: [`data:image/png;base64,${source.png.toString("base64")}`], layer_decomposition: true, size: ["auto", "1K", "1.5K", "2K"].includes(size) ? size : "auto", output_format: "png" };
+    const payload = await requestJson("/v1/images/generations", connection, { method: "POST", body: JSON.stringify(request) });
     const providerTaskId = taskId(payload);
-    const job = { sourceTaskId: taskIdValue, sourceIndex: index, createdAt: new Date().toISOString(), connectionId: connection.id, prompt };
+    const job = { model, sourceTaskId: taskIdValue, sourceIndex: index, createdAt: new Date().toISOString(), connectionId: connection.id, prompt };
     if (providerTaskId) await saveLayerJob(providerTaskId, job);
-    const parsed = providerTaskId ? await poll(connection, providerTaskId, source.width, source.height, response => saveLayerJob(providerTaskId, { ...job, response })) : parseLayerDecomposition(payload, source.width, source.height);
+    const parsed = providerTaskId ? await poll(connection, providerTaskId, source.width, source.height, response => saveLayerJob(providerTaskId, { ...job, response }), model) : parseLayerDecomposition(payload, source.width, source.height, model);
     if (!parsed) throw new ImageLayerError("APIMart no devolvió capas válidas.", 502);
-    return finishLayerDecomposition(source, taskIdValue, index, prompt, connection.id, parsed, providerTaskId);
+    return finishLayerDecomposition(source, taskIdValue, index, prompt, connection.id, parsed, providerTaskId, model);
 }
 
-async function finishLayerDecomposition(source: Awaited<ReturnType<typeof sourceData>>, taskIdValue: string, index: number, prompt: string, connectionId: string, parsed: NonNullable<ReturnType<typeof parseLayerDecomposition>>, providerTaskId?: string) {
+async function finishLayerDecomposition(source: Awaited<ReturnType<typeof sourceData>>, taskIdValue: string, index: number, prompt: string, connectionId: string, parsed: NonNullable<ReturnType<typeof parseLayerDecomposition>>, providerTaskId?: string, model: string = MODEL) {
     if (parsed.layers.length < 2) throw new ImageLayerError("APIMart devolvió una imagen sin capas separadas.", 502);
-    validateLayerPositions(parsed.layers, parsed.canvasSize.width, parsed.canvasSize.height);
+    if (model === NANO && parsed.layers.length > 7) throw new ImageLayerError("Demasiadas capas en la respuesta.", 502);
+    if (model !== NANO) validateLayerPositions(parsed.layers, parsed.canvasSize.width, parsed.canvasSize.height);
     const providerBuffers = await downloadLayerAssets(parsed.urls, providerTaskId);
     await assertLayerDiskSpace(source.png.length + providerBuffers.reduce((sum, buffer) => sum + buffer.length, 0) * 2 + 64 * 1024 * 1024);
     const providerMetadata = await Promise.all(providerBuffers.map((buffer) => sharp(buffer, { limitInputPixels: 40_000_000, failOn: "error" }).metadata()));
@@ -477,6 +494,14 @@ async function finishLayerDecomposition(source: Awaited<ReturnType<typeof source
     const baseMetadata = providerMetadata[parsed.baseProviderIndex] ?? providerMetadata[0];
     const canvasWidth = baseMetadata.width ?? parsed.canvasSize.width;
     const canvasHeight = baseMetadata.height ?? parsed.canvasSize.height;
+    if (model === NANO) {
+        if (providerMetadata.some(m => m.width !== canvasWidth || m.height !== canvasHeight)) throw new ImageLayerError("Las capas no tienen el mismo tamaño.", 502);
+        parsed.canvasSize = { width: canvasWidth, height: canvasHeight };
+        for (const buffer of providerBuffers.slice(1)) {
+            const stats = await sharp(buffer).stats();
+            if (stats.isOpaque || stats.channels.at(-1)?.max === 0) throw new ImageLayerError("Hay una capa vacía o sin transparencia.", 502);
+        }
+    }
     if (canvasWidth !== parsed.canvasSize.width || canvasHeight !== parsed.canvasSize.height) throw new ImageLayerError("Las dimensiones de la base no coinciden con las coordenadas de APIMart.", 502);
     const providerLayers = parsed.layers.map((layer, providerIndex) => ({
         ...layer,
@@ -497,12 +522,13 @@ async function finishLayerDecomposition(source: Awaited<ReturnType<typeof source
         boundingBox: { absolute: [0, 0, canvasWidth, canvasHeight], normalized: [0, 0, 1000, 1000] },
     };
     const normalizedLayers = [referenceLayer, ...normalizedProviderLayers];
-    const normalizedSet: ImageLayerSet = { ...layerSet(source.width, source.height, canvasWidth, canvasHeight, { layers: normalizedProviderLayers, baseProviderIndex: parsed.baseProviderIndex }) , layers: normalizedLayers };
+    validateLayerPositions(normalizedProviderLayers, canvasWidth, canvasHeight);
+    const normalizedSet: ImageLayerSet = { ...layerSet(source.width, source.height, canvasWidth, canvasHeight, { layers: normalizedProviderLayers, baseProviderIndex: parsed.baseProviderIndex }), model, layers: normalizedLayers };
     const saved = await persistLayerTask({ sourceTask: source.task, parentTaskId: taskIdValue, parentIndex: index, prompt, connectionId, providerTaskId, layerSet: normalizedSet, buffers: [source.png, ...aligned.map((item) => item.buffer)], mode: "layer-decomposition" });
     return { taskId: saved.task.task_id, imageUrl: saved.imageUrl, layers: (saved.task.reuse_state?.layer_set as ImageLayerSet).layers };
 }
 
-type LayerJob = { providerTaskId: string; sourceTaskId: string; sourceIndex: number; createdAt: string; connectionId?: string; prompt?: string; response?: JsonRecord };
+type LayerJob = { model?: string; providerTaskId: string; sourceTaskId: string; sourceIndex: number; createdAt: string; connectionId?: string; prompt?: string; response?: JsonRecord };
 async function readLayerJob(id: string): Promise<LayerJob> {
     if (!/^[a-f0-9]{64}$/.test(id)) throw new ImageLayerError("Identificador de recuperación inválido.");
     const job = JSON.parse(await fs.readFile(path.join(STORAGE_ROOT, "layer-jobs", `${id}.json`), "utf8")) as LayerJob;
@@ -532,14 +558,14 @@ export async function recoverLayerDecomposition(id: string) {
         const source = await sourceData(job.sourceTaskId, job.sourceIndex);
         const existing = [...getStore().values()].find(task => task.provider_task_id === job.providerTaskId && task.reuse_state?.edit_mode === "layer-decomposition" && task.status === "COMPLETED") as ImageTask | undefined;
         if (existing) return { taskId: existing.task_id, imageUrl: `/api/download/${existing.task_id}?index=0`, layers: (existing.reuse_state?.layer_set as ImageLayerSet).layers };
-        let parsed = job.response ? parseLayerDecomposition(job.response, source.width, source.height) : null;
+        let parsed = job.response ? parseLayerDecomposition(job.response, source.width, source.height, job.model) : null;
         if (!job.response) {
             const connection = await getConnectionForProvider("apimart", job.connectionId);
             if (!connection) throw new ImageLayerError("Activa la conexión APIMart para consultar la tarea existente.");
-            parsed = await poll(connection, job.providerTaskId, source.width, source.height, response => saveLayerJob(job.providerTaskId, { ...job, response }));
+            parsed = await poll(connection, job.providerTaskId, source.width, source.height, response => saveLayerJob(job.providerTaskId, { ...job, response }), job.model);
         }
         if (!parsed) throw new ImageLayerError("La respuesta guardada no contiene capas recuperables.", 422);
-        return finishLayerDecomposition(source, job.sourceTaskId, job.sourceIndex, job.prompt ?? "Recuperar capas", job.connectionId ?? "env:apimart", parsed, job.providerTaskId);
+        return finishLayerDecomposition(source, job.sourceTaskId, job.sourceIndex, job.prompt ?? "Recuperar capas", job.connectionId ?? "env:apimart", parsed, job.providerTaskId, job.model);
     })();
     recoveries.set(id, recovery);
     try { return await recovery; } finally { recoveries.delete(id); }
@@ -558,7 +584,7 @@ export async function editImageLayer(layerTaskId: string, layerIndex: number, pr
     if (!layerPath) throw new ImageLayerError("No se encontró el archivo de la capa.", 404);
     const layer = await fs.readFile(layerPath);
     const layerPrompt = withOrthographyReview(`${prompt.trim()} Preserve transparency and keep the layer composition aligned to its original canvas.`, 4000);
-    const payload = await requestJson("/v1/images/generations", connection, { method: "POST", body: JSON.stringify({ model: MODEL, prompt: layerPrompt, image_urls: [`data:image/png;base64,${layer.toString("base64")}`], background: "transparent", output_format: "png", size: "auto" }) });
+    const payload = await requestJson("/v1/images/generations", connection, { method: "POST", body: JSON.stringify({ model: layerSet.model === NANO ? NANO : MODEL, prompt: layerPrompt, image_urls: [`data:image/png;base64,${layer.toString("base64")}`], background: "transparent", output_format: "png", ...(layerSet.model === NANO ? {resolution:"1K"} : {size:"auto"}) }) });
     const providerTaskId = taskId(payload);
     const parsed = providerTaskId ? await poll(connection, providerTaskId, layerSet.sourceWidth, layerSet.sourceHeight) : parseLayerDecomposition(payload, layerSet.sourceWidth, layerSet.sourceHeight);
     if (!parsed?.urls[0]) throw new ImageLayerError("APIMart no devolvió la capa editada.", 502);
@@ -571,4 +597,29 @@ export async function editImageLayer(layerTaskId: string, layerIndex: number, pr
     const nextSet: ImageLayerSet = { ...layerSet, version: 4, coordinateSpace: "canonical-pixels", layers: layerSet.layers.map((item) => item.index === layerIndex ? { ...item, description: prompt.trim().slice(0, 400), boundingBox: edited.boundingBox, boundingBoxSource: edited.boundingBoxSource, size: { width: Math.max(1, edited.boundingBox.absolute[2] - edited.boundingBox.absolute[0]), height: Math.max(1, edited.boundingBox.absolute[3] - edited.boundingBox.absolute[1]) } } : item) };
     const saved = await persistLayerTask({ sourceTask: parent as ImageTask, parentTaskId: layerTaskId, parentIndex: 0, prompt, connectionId: connection.id, providerTaskId, layerSet: nextSet, buffers, mode: "layer-edit" });
     return { taskId: saved.task.task_id, imageUrl: saved.imageUrl, layers: nextSet.layers };
+}
+
+export function nanoRequest(png: Buffer, operation: "decompose" | "svg" | "upscale", size: string, prompt: string, count = 4) {
+    if (png.length > 20 * 1024 * 1024) throw new ImageLayerError("Nano Banana 3 acepta imágenes de hasta 20 MB.");
+    const base = { model: NANO, image_urls: [`data:image/png;base64,${png.toString("base64")}`], resolution: size === "1K" ? size : "2K" };
+    if (operation === "upscale") return { ...base, task: operation, resolution: ["2K","4K","8K"].includes(size) ? size : "2K" };
+    if (operation === "svg") return { ...base, task: operation, prompt: prompt || undefined };
+    return { ...base, n: 1, thinking_level: "high", layer_decomposition: true,
+        prompt: `Decompose the image into ${count} separate transparent foreground layers plus an opaque reconstructed background. Restore areas behind removed objects. Separate main subjects, objects, text and graphic elements in back-to-front order. Keep original positions, colors, scale and lettering on identical aligned canvases. ${prompt}`.trim() };
+}
+
+export async function nanoExport(task: string, index: number, operation: "svg" | "upscale", size: string, prompt: string) {
+    const source = await sourceData(task,index);
+    const connection = await getConnectionForProvider("apimart");
+    if (!connection?.credentials.apiKey) throw new ImageLayerError("Conectá APIMart para usar esta función.");
+    if (operation === "upscale" && size === "8K" && source.width * source.height <= 2097152) throw new ImageLayerError("Para ampliar a 8K necesitás una imagen de más de 2.097.152 píxeles.");
+    const request = nanoRequest(source.png, operation, size, prompt);
+    const payload = await requestJson("/v1/images/generations",connection,{method:"POST",body:JSON.stringify(request)});
+    const id = taskId(payload);
+    const result = id ? await poll(connection,id,source.width,source.height,undefined,NANO) : parseLayerDecomposition(payload,source.width,source.height,NANO);
+    const url = result?.urls[0];
+    if (!url || !/^https:\/\//i.test(url)) throw new ImageLayerError("APIMart no entregó un enlace de descarga.",502);
+    await assertSafeRemoteUrl(url);
+    notifyCompleted(id ?? shortId(), "image");
+    return {url};
 }

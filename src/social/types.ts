@@ -1,4 +1,5 @@
 export interface BrandSystem {
+    mcpOwnerId?: string;
     id: string;
     name: string;
     primaryColor: string;
@@ -59,6 +60,7 @@ export interface CharacterSnapshot {
 }
 
 export interface Character extends CharacterSnapshot {
+    mcpOwnerId?: string;
     brandId?: string;
     coverAssetId: string;
     archivedAt?: number;

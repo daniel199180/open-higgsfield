@@ -1,4 +1,5 @@
 "use client";
+import { PushSettings } from "./PushSettings";
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -81,6 +82,7 @@ export function AppPanel({ install, onBack }: { install: ReturnType<typeof useAp
                     </li>)}
                 </ol>
             </>}
+            <PushSettings installed={install.installed} />
             <section className="mt-7 border-t border-white/10 pt-6">
                 <h3 className="font-semibold">Actualizaciones</h3>
                 <p className="mt-2 mb-4 text-sm leading-6 text-white/65" role="status">

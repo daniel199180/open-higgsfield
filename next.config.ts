@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.OPEN_HIGGSFIELD_BUILD_DIR || ".next",
   output: process.env.VERCEL ? undefined : "standalone",
   agentRules: false,
+  env: { NEXT_PUBLIC_APP_BUILD: Date.now().toString(36) },
   poweredByHeader: false,
   // Proxy clones multipart bodies before the API checks its own 32 MiB limit.
   // Keep one extra byte so an oversized chunked request can be rejected.
@@ -19,7 +20,8 @@ const nextConfig: NextConfig = {
     }));
   },
   async headers() {
-    return [{ source: "/:path*", headers: [
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      { source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Referrer-Policy", value: "no-referrer" },

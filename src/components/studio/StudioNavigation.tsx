@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { PanelsTopLeft, PanelLeftClose, PanelLeftOpen, Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
+import { Smartphone, PanelsTopLeft, PanelLeftClose, PanelLeftOpen, Bot, CircleDollarSign, Folder, House, Images, Menu, Palette, PlugZap, Settings2, UserRound, WandSparkles, Workflow, X } from "lucide-react";
 
-export type Workspace = "posts" | "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps";
+export type Workspace = "posts" | "studio" | "chat" | "workflows" | "social" | "editor" | "characters" | "companies" | "prompts" | "apis" | "mcps" | "app";
 export type Destination = Workspace | "usage";
 
 export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { workspace: Workspace; expanded: boolean; onToggle: () => void; onSelect: (destination: Destination) => void }) {
@@ -51,6 +51,7 @@ export function StudioNavigation({ workspace, onSelect, expanded, onToggle }: { 
     { id: "editor" as const, label: "Editar imágenes", description: "Galería, retoques e historial", icon: Images },
     { id: "companies" as const, label: "Empresas", description: "Carpetas y biblioteca de generaciones", icon: Folder },
     { id: "usage" as const, label: "Consumo", description: "Tokens, solicitudes y dólares", icon: CircleDollarSign },
+    { id: "app" as const, label: "Instalar y actualizar", description: "App para iPhone y otros dispositivos", icon: Smartphone },
     { id: "apis" as const, label: "APIs", description: "Conexiones y credenciales", icon: Settings2 },
     { id: "mcps" as const, label: "Servidores MCP", description: "Endpoints para imagen y video", icon: PlugZap },
     { id: "workflows" as const, label: "Workflows", description: "Procesos creativos", icon: Workflow },

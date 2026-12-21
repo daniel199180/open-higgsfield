@@ -49,7 +49,8 @@ export const metadata: Metadata = {
         description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
         images: ["/opencreativity.png"],
     },
-    icons: { icon: "/opencreativity.svg" },
+    appleWebApp: { capable: true, title: "OpenCreativity", statusBarStyle: "black" },
+    icons: { icon: "/opencreativity.svg", apple: { url: "/app-180.png", sizes: "180x180", type: "image/png" } },
 };
 
 export default async function LocaleLayout({

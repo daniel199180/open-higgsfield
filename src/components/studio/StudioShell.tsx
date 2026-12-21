@@ -8,6 +8,7 @@ import { mergeRuntimeCatalog } from "@/lib/runtime-catalog";
 import { AdminAccess } from "./AdminAccess";
 import type { PostSeed } from "./PostsStudio";
 import { StudioNavigation, type Destination, type Workspace } from "./StudioNavigation";
+import { AppPanel, useAppInstall } from "./AppPanel";
 import { UsagePanel } from "./UsagePanel";
 
 const WorkflowStudio = lazy(() => import("@/components/workflows/WorkflowStudio").then(module => ({ default: module.WorkflowStudio })));
@@ -25,6 +26,7 @@ const TextChatStudio = lazy(() => import("./TextChatStudio").then(module => ({ d
 const McpServersPanel = lazy(() => import("./McpServersPanel").then(module => ({ default: module.McpServersPanel })));
 
 export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { initialAuthenticated: boolean; initialAdminConfigured: boolean }) {
+  const install = useAppInstall();
   const [mode, setMode] = useState<StudioMode>("image");
   const [navExpanded, setNavExpanded] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -98,7 +100,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
     const timer = window.setTimeout(() => {
       setNavExpanded(window.localStorage.getItem("open-higgsfield:nav-expanded") === "true");
       const requestedWorkspace = new URLSearchParams(window.location.search).get("workspace");
-      if (requestedWorkspace === "posts" || requestedWorkspace === "chat" || requestedWorkspace === "workflows" || requestedWorkspace === "social" || requestedWorkspace === "editor" || requestedWorkspace === "characters" || requestedWorkspace === "companies" || requestedWorkspace === "prompts" || requestedWorkspace === "apis" || requestedWorkspace === "mcps") setWorkspace(requestedWorkspace);
+      if (requestedWorkspace === "posts" || requestedWorkspace === "chat" || requestedWorkspace === "workflows" || requestedWorkspace === "social" || requestedWorkspace === "editor" || requestedWorkspace === "characters" || requestedWorkspace === "companies" || requestedWorkspace === "prompts" || requestedWorkspace === "apis" || requestedWorkspace === "mcps" || requestedWorkspace === "app") setWorkspace(requestedWorkspace);
       const requestedMode = new URLSearchParams(window.location.search).get("mode");
       if (requestedMode === "carousel" || requestedMode === "logo" || requestedMode === "audio") setMode(requestedMode);
     }, 0);
@@ -169,7 +171,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
 
   if (!authenticated) return <main className="grid min-h-screen place-items-center bg-black p-4 text-white"><AdminAccess initialConfigured={adminConfigured} onReady={() => setAuthenticated(true)} /></main>;
 
-  const viewportWorkspace = workspace === "posts" || workspace === "studio" || workspace === "chat" || workspace === "workflows" || workspace === "social" || workspace === "editor" || workspace === "apis" || workspace === "mcps";
+  const viewportWorkspace = workspace === "posts" || workspace === "studio" || workspace === "chat" || workspace === "workflows" || workspace === "social" || workspace === "editor" || workspace === "apis" || workspace === "mcps" || workspace === "app";
 
   return (
     <div className={`relative bg-black md:pl-[var(--studio-nav)] ${navExpanded ? "[--studio-nav:232px]" : "[--studio-nav:68px]"} ${viewportWorkspace ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
@@ -178,7 +180,8 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
         window.localStorage.setItem("open-higgsfield:nav-expanded", String(!navExpanded));
       }} onSelect={destination => { void selectNavigation(destination); }} />
       <Suspense fallback={<main className="grid h-dvh place-items-center bg-black text-white"><p>Cargando espacio…</p></main>}>
-        {workspace === "posts" ? <PostsStudio seed={postSeed} guard={postGuard} /> :
+        {workspace === "app" ? <AppPanel install={install} onBack={() => navigateWorkspace("studio")} /> :
+          workspace === "posts" ? <PostsStudio seed={postSeed} guard={postGuard} /> :
           workspace === "chat" ? <TextChatStudio onPost={seed => { setPostSeed(seed); navigateWorkspace("posts"); }} /> : workspace === "workflows" ? <WorkflowStudio onBack={() => navigateWorkspace("studio")} registerBeforeLeave={registerWorkflowGuard} /> :
           workspace === "social" ? <SocialStudio onBack={() => navigateWorkspace("studio")} /> :
           workspace === "characters" ? <CharacterStudio onBack={() => navigateWorkspace("studio")} /> :

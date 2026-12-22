@@ -11,7 +11,10 @@ import { imageOutputRatios } from "@/models/capabilities/image-helpers";
 import { hasActiveModelApi } from "@/lib/model-availability";
 import { revalidateImageTasks } from "@/hooks/useImageTasks";
 
+export type ImagePanel = "details" | "background" | "formats";
+
 interface ImageResizePanelProps {
+  panel: ImagePanel | null;
   sourceTaskId: string;
   sourceIndex: number;
   sourceModelId?: string;
@@ -42,7 +45,7 @@ function adaptationPrompt(sourcePrompt: string, ratio: string): string {
   ].filter(Boolean).join("\n\n");
 }
 
-export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, prompt }: ImageResizePanelProps) {
+export function ImageResizePanel({ panel, sourceTaskId, sourceIndex, sourceModelId, prompt }: ImageResizePanelProps) {
   const [backgroundModels, setBackgroundModels] = useState<Array<{ id: string; name: string }>>([]);
   const [backgroundModelId, setBackgroundModelId] = useState("");
   const [backgroundMessage, setBackgroundMessage] = useState("");
@@ -172,21 +175,18 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
 
   return (
     <div className="space-y-4 text-white">
-      <section>
-        <p className="text-[11px] font-bold uppercase tracking-widest text-white/45">Prompt de esta imagen</p>
-        <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-white/80">
+      {panel === "details" && <section>
+        <h2 className="text-xs font-semibold text-white/65">Modelo usado</h2>
+        <p className="mt-1 text-sm font-semibold">{sourceModelName}</p>
+        <h2 className="mt-5 text-xs font-semibold text-white/65">Prompt de esta imagen</h2>
+        <p className="mt-2 rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm leading-relaxed whitespace-pre-wrap text-white/85">
           {prompt || "Esta imagen no tiene un prompt guardado."}
-        </div>
-      </section>
+        </p>
+      </section>}
 
-      <section>
-        <p className="text-[11px] font-bold uppercase tracking-widest text-white/45">Modelo usado</p>
-        <p className="mt-2 rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm font-semibold">{sourceModelName}</p>
-      </section>
-
-      <section className="border-t border-white/10 pt-4">
+      {panel === "background" && <section>
         <div className="flex items-center gap-2 text-brand"><Eraser className="h-4 w-4" /><h2 className="text-base font-bold">Quitar fondo</h2></div>
-        <p className="mt-2 text-xs leading-relaxed text-white/55">Crea una nueva imagen PNG transparente con GPT Image de OpenRouter. La original se conserva; esta edición puede tener costo y conviene revisar los detalles del resultado.</p>
+        <p className="mt-2 text-xs leading-relaxed text-white/55">GPT Image de OpenRouter creará una copia PNG transparente. Se conserva el original y la edición puede tener costo.</p>
         {backgroundModels.length > 0 ? <>
           <label htmlFor="background-model" className="mt-4 block text-xs font-semibold text-white/75">Modelo de OpenRouter</label>
           <ModelDialog id="background-model" media="imagen" label="Modelo para quitar fondo" className="mt-2 h-11 w-full"
@@ -198,11 +198,11 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
         </> : <p className="mt-3 text-xs leading-relaxed text-white/50">{backgroundMessage || "Buscando modelos GPT compatibles…"}</p>}
         {backgroundError && <p role="alert" className="mt-3 text-xs leading-relaxed text-amber-300">{backgroundError}</p>}
         {backgroundResult && <div className="mt-4 overflow-hidden rounded-xl border border-white/15"><div className="grid min-h-44 place-items-center bg-[linear-gradient(45deg,#242424_25%,transparent_25%,transparent_75%,#242424_75%),linear-gradient(45deg,#242424_25%,transparent_25%,transparent_75%,#242424_75%)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] p-3"><img src={backgroundResult} alt="Imagen con fondo transparente" className="max-h-52 object-contain" /></div><a href={backgroundResult} download="imagen-sin-fondo.png" className="flex items-center justify-center gap-2 border-t border-white/15 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5"><Download className="h-3.5 w-3.5" />Descargar PNG</a></div>}
-      </section>
+      </section>}
 
-      <section className="border-t border-white/10 pt-4">
+      {panel === "formats" && <section>
         <div className="flex items-center gap-2 text-brand"><WandSparkles className="h-4 w-4" /><h2 className="text-base font-bold">Adaptar a otros formatos</h2></div>
-        <p className="mt-2 text-xs leading-relaxed text-white/55">La imagen abierta será la referencia. Se creará una imagen nueva por cada formato; cada una puede tener coste en la API elegida.</p>
+        <p className="mt-2 text-xs leading-relaxed text-white/55">Se creará una copia por cada formato elegido. Cada copia puede tener costo en la API seleccionada.</p>
 
         <label htmlFor="resize-model" className="mt-4 block text-xs font-semibold text-white/75">Modelo para adaptar</label>
         <ModelDialog id="resize-model" media="imagen" label="Modelo para adaptar" className="mt-2 h-11 w-full"
@@ -212,7 +212,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
         {model && !["openrouter", "google-ai-studio", "google-vertex"].includes(model.provider ?? "freepik") && <p className="mt-2 text-[11px] leading-relaxed text-white/45">Si este modelo exige una URL, la referencia se enviará mediante un enlace temporal protegido del servidor.</p>}
 
         <p className="mt-4 text-xs font-semibold text-white/75">Formatos de salida</p>
-        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Formatos de salida">
+        <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(85px,1fr))] gap-2" role="group" aria-label="Formatos de salida">
           {modelFormats.map(([format, label]) => {
             const selected = formats.includes(format);
             return <button
@@ -222,9 +222,9 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
               aria-pressed={selected}
               disabled={busy}
               onClick={() => toggleFormat(format)}
-              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm transition-colors disabled:opacity-50 ${selected ? "border-brand bg-brand/10 text-brand" : "border-white/15 bg-white/[.03] text-white/75 hover:border-white/35"}`}
+              className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-xl border px-1 py-1 text-xs transition-colors disabled:opacity-50 ${selected ? "border-brand bg-brand/10 text-brand" : "border-white/15 bg-white/[.03] text-white/75 hover:border-white/35"}`}
             >
-              {selected && <Check className="h-3.5 w-3.5" />}<FormatIcon ratio={format} />{label}
+              {selected && <Check className="h-3.5 w-3.5" />}<FormatIcon ratio={format} /><span>{label}</span>
             </button>;
           })}
         </div>
@@ -240,7 +240,7 @@ export function ImageResizePanel({ sourceTaskId, sourceIndex, sourceModelId, pro
         </button>
         {progress && <p role="status" className="mt-3 text-xs text-brand">{progress}</p>}
         {error && <p role="alert" className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-amber-300"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{error}</p>}
-      </section>
+      </section>}
     </div>
   );
 }

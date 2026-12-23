@@ -1,10 +1,10 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- authenticated generated media previews */
-import { useCallback, useEffect, useState } from "react";
+import { OPEN_UNCENSORED, OPEN_UNCENSORED_LABEL } from "@/lib/media-folder";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Folder, FolderPlus, Search, ArrowLeft, Download, Pencil, Image as ImageIcon, Video } from "lucide-react";
 import type { CompanyFolder, CompanyLibraryItem, CompanyLibraryPage, LibraryKind } from "@/library/types";
-import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 type Catalog = { companies: CompanyFolder[]; items: CompanyLibraryItem[]; page: CompanyLibraryPage; counts: Record<string, number> };
 const labels: Record<LibraryKind, string> = { image: "Imagen", video: "Video", carousel: "Carrusel", logo: "Logo", audio: "Audio", workflow: "Workflow" };
@@ -20,20 +20,30 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
     const [query, setQuery] = useState("");
     const [name, setName] = useState("");
     const [page, setPage] = useState(1);
+    const requestId = useRef(0);
     const refresh = useCallback(async () => {
+        const current = ++requestId.current;
         try {
             const params = new URLSearchParams({ page: String(page), folder, kind, query });
             const response = await fetch(`/api/library?${params.toString()}`, { cache: "no-store" });
             const data = await response.json() as Catalog & { error?: string };
             if (!response.ok) throw new Error(data.error || "No se pudo cargar la biblioteca.");
+            if (current !== requestId.current) return;
             setCatalog(data);
             setError("");
-        } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo cargar la biblioteca."); }
-        finally { setLoading(false); }
+        } catch (cause) { if (current === requestId.current) setError(cause instanceof Error ? cause.message : "No se pudo cargar la biblioteca."); }
+        finally { if (current === requestId.current) setLoading(false); }
     }, [folder, kind, page, query]);
-    // Fetching the selected server-side page is the external synchronization this effect owns.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { void refresh(); }, [refresh]);
+
+    function selectFolder(id: string) {
+        if (folder === id) return;
+        requestId.current++;
+        setLoading(true);
+        setCatalog(previous => ({ ...previous, items: [], page: empty.page }));
+        setFolder(id);
+        setPage(1);
+    }
 
     async function createCompany(event: React.FormEvent) {
         event.preventDefault();
@@ -43,7 +53,7 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
             const response = await fetch("/api/companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create", name: name.trim() }) });
             const data = await response.json() as { company?: CompanyFolder; error?: string };
             if (!response.ok || !data.company) throw new Error(data.error || "No se pudo crear la empresa.");
-            setName(""); setFolder(data.company.id); window.localStorage.setItem("open-higgsfield:selected-company", data.company.id); await refresh();
+            setName(""); selectFolder(data.company.id); window.localStorage.setItem("open-higgsfield:selected-company", data.company.id);
             window.dispatchEvent(new Event("open-higgsfield:companies-updated"));
         } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo crear la empresa."); }
         finally { setBusy(false); }
@@ -65,7 +75,7 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
             <button type="button" onClick={onBack} className="mb-6 inline-flex items-center gap-2 text-sm text-white/65 hover:text-white"><ArrowLeft size={16} /> Volver al estudio</button>
             <header className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><div className="mb-2 flex items-center gap-3 text-brand"><Folder size={25} /><span className="text-xs font-bold uppercase tracking-[.18em]">Biblioteca</span></div><h1 className="text-3xl font-semibold">Carpetas por empresa</h1><p className="mt-2 text-sm text-white/50">Busca y organiza imágenes, videos, carruseles, logos, audios y workflows anteriores.</p></div><form onSubmit={createCompany} className="flex w-full gap-2 sm:w-auto"><input aria-label="Nombre de la nueva empresa" value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Nombre de la empresa" className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#161616] px-3 py-2 text-sm outline-none focus:border-brand" /><button type="submit" disabled={!name.trim() || busy} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><FolderPlus size={16} /> Crear carpeta</button></form></header>
             {error && <p role="alert" className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">{error}</p>}
-            <nav aria-label="Carpetas de empresas" className="mb-7 flex gap-2 overflow-x-auto pb-2">{[{ id: "all", name: "Todas" }, ...catalog.companies.map(item => ({ id: item.id, name: item.name })), { id: "unassigned", name: "Sin empresa" }].map(entry => <div key={entry.id} className={`flex shrink-0 items-center rounded-xl border ${folder === entry.id ? "border-brand/65 bg-brand/15" : "border-white/10 bg-[#111]"}`}><button type="button" onClick={() => { setFolder(entry.id); setPage(1); }} className="inline-flex items-center gap-2 px-3 py-2 text-sm"><Folder size={15} className="text-brand" />{entry.name}<span className="text-xs text-white/45">{catalog.counts[entry.id] ?? 0}</span></button>{catalog.companies.some(item => item.id === entry.id) && <button type="button" aria-label={`Renombrar ${entry.name}`} title="Renombrar" onClick={() => void renameCompany(catalog.companies.find(item => item.id === entry.id)!)} className="pr-3 text-white/45 hover:text-white"><Pencil size={13} /></button>}</div>)}</nav>
+            <nav aria-label="Carpetas de empresas" className="mb-7 flex gap-2 overflow-x-auto pb-2">{[{ id: "all", name: "Todas" }, { id: OPEN_UNCENSORED, name: OPEN_UNCENSORED_LABEL }, ...catalog.companies.map(item => ({ id: item.id, name: item.name })), { id: "unassigned", name: "Sin empresa" }].map(entry => <div key={entry.id} className={`flex shrink-0 items-center rounded-xl border ${folder === entry.id ? "border-brand/65 bg-brand/15" : "border-white/10 bg-[#111]"}`}><button type="button" disabled={busy} aria-pressed={folder === entry.id} onClick={() => selectFolder(entry.id)} className="inline-flex items-center gap-2 px-3 py-2 text-sm"><Folder size={15} className="text-brand" />{entry.name}<span className="text-xs text-white/45">{catalog.counts[entry.id] ?? 0}</span></button>{catalog.companies.some(item => item.id === entry.id) && <button type="button" aria-label={`Renombrar ${entry.name}`} title="Renombrar" onClick={() => void renameCompany(catalog.companies.find(item => item.id === entry.id)!)} className="pr-3 text-white/45 hover:text-white"><Pencil size={13} /></button>}</div>)}</nav>
             <div className="mb-5 flex flex-wrap gap-3"><label className="flex min-w-56 flex-1 items-center gap-2 rounded-xl border border-white/15 bg-[#111] px-3"><Search size={16} className="text-white/45" /><input aria-label="Buscar generaciones" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Buscar por descripción, modelo o ID…" className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-white/35" /></label><select aria-label="Filtrar por tipo" value={kind} onChange={event => { setKind(event.target.value as LibraryKind | "all"); setPage(1); }} className="rounded-xl border border-white/15 bg-[#111] px-3 py-2 text-sm"><option value="all">Todos los tipos</option>{(Object.keys(labels) as LibraryKind[]).map(key => <option key={key} value={key}>{labels[key]}</option>)}</select></div>
             <p className="mb-4 text-xs text-white/45">{catalog.page.total} resultado{catalog.page.total === 1 ? "" : "s"}{busy ? " · Guardando…" : ""}</p>
             {loading ? <p className="py-20 text-center text-sm text-white/50">Cargando generaciones…</p> : catalog.items.length === 0 ? <p className="rounded-2xl border border-dashed border-white/15 p-12 text-center text-sm text-white/50">No hay generaciones con estos filtros.</p> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{catalog.items.map((item, index) => {
@@ -74,7 +84,7 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
                 const MediaIcon = isVideo ? Video : ImageIcon;
                 return <article key={`${item.kind}:${item.id}:${index}`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
                     <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-[#080808]">
-                        <HiddenMedia hidden={item.hiddenByDefault} className="h-full w-full">{isVideo && item.preview ? <video src={item.preview} muted playsInline preload="metadata" aria-label={item.title} className="h-full w-full object-contain" /> : item.preview ? <img loading="lazy" decoding="async" src={item.preview} alt={item.title} className="h-full w-full object-contain" /> : <Folder size={34} className="text-white/20" />}</HiddenMedia>
+                        {isVideo && item.preview ? <video src={item.preview} muted playsInline preload="metadata" aria-label={item.title} className="h-full w-full object-contain" /> : item.preview ? <img loading="lazy" decoding="async" src={item.preview} alt={item.title} className="h-full w-full object-contain" /> : <Folder size={34} className="text-white/20" />}
                         <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm"><MediaIcon size={13} />{mediaLabel}</span>
                     </div>
                     <div className="space-y-3 p-4">

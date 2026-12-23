@@ -6,8 +6,11 @@ import type { VideoTask } from "@/types";
 type VideoTaskPage = { tasks: VideoTask[]; total: number };
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
-export function useVideoTasks(enabled = true, limit?: number) {
-  const key = enabled ? (limit ? `/api/tasks?limit=${limit}` : "/api/tasks") : null;
+export function useVideoTasks(enabled = true, limit?: number, folder?: string) {
+  const query = new URLSearchParams();
+  if (limit) query.set("limit", String(limit));
+  if (folder) query.set("folder", folder);
+  const key = enabled ? `/api/tasks${query.size ? `?${query}` : ""}` : null;
   const { data, error, isLoading, isValidating, mutate } = useSWR<VideoTask[] | VideoTaskPage>(key, fetcher, {
     refreshInterval: (payload) => {
       const tasks = Array.isArray(payload) ? payload : payload?.tasks ?? [];

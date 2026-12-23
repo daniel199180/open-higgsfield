@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- authenticated thumbnails */
+import { OPEN_UNCENSORED } from "@/lib/media-folder";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import useSWR from "swr";
 import {
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { ModelDialog } from "@/components/command-bar/ModelDialog";
 import { GenerationPrice } from "./GenerationPrice";
 import { GalleryImagePicker } from "./GalleryImagePicker";
+import { MediaFolderButton } from "@/components/ui/MediaFolderButton";
 import { HiddenMedia } from "@/components/ui/HiddenMedia";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { PostArtwork } from "./PostArtwork";
@@ -68,11 +70,13 @@ const niceError = (error: unknown) => (error instanceof Error ? error.message : 
 export function PostsStudio({ seed, guard }: Props) {
     const [id, setId] = useState(() => (seed ? "new" : currentPostId()));
     const [initial, setInitial] = useState(seed);
+    const [special, setSpecial] = useState(false);
     const [filter, setFilter] = useState("");
     const [query, setQuery] = useState("");
     const brands = useSWR<{ brands: BrandSystem[] }>("/api/social?includeAssets=0", request, swrOptions);
     const companies = useSWR<{ companies: CompanyFolder[] }>("/api/companies", request, swrOptions);
-    const list = useSWR<{ posts: PostRow[] }>(!id ? "/api/posts" : null, request, {
+    const listUrl = special ? `/api/posts?folder=${OPEN_UNCENSORED}` : "/api/posts";
+    const list = useSWR<{ posts: PostRow[] }>(!id ? listUrl : null, request, {
         ...swrOptions,
         refreshInterval: (data) => (data?.posts.some((p) => p.status === "generating") ? 4000 : 0),
     });
@@ -140,6 +144,7 @@ export function PostsStudio({ seed, guard }: Props) {
             </header>
             <main className="mx-auto max-w-7xl px-5 py-8 sm:px-9">
                 <div className="mb-6 flex flex-wrap gap-3">
+                    <MediaFolderButton open={special} onChange={setSpecial} />
                     <input
                         type="search"
                         aria-label="Buscar posteos"
@@ -180,7 +185,7 @@ export function PostsStudio({ seed, guard }: Props) {
                                 className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#131516] text-left hover:border-brand"
                             >
                                 <div className="grid aspect-[5/3] place-items-center overflow-hidden bg-[#0a232c] text-brand">
-                                    {row.imageUrl && !row.hidden ? (
+                                    {row.imageUrl ? (
                                         <img
                                             src={
                                                 row.imageUrl.includes("preview=")

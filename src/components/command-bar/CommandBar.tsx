@@ -60,7 +60,7 @@ type FormData = z.infer<typeof schema>;
 async function waitForImageTask(taskId: string, onProgress: (message: string) => void): Promise<void> {
     const maxAttempts = 150;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const response = await fetch("/api/image-tasks", { cache: "no-store" });
+        const response = await fetch(`/api/image-tasks?taskId=${encodeURIComponent(taskId)}`, { cache: "no-store" });
         if (!response.ok) throw new Error("No se pudo consultar el resultado base.");
         const tasks = await response.json() as Array<{ task_id: string; status?: string; _done?: boolean; result_urls?: string[]; error_message?: string }>;
         const task = tasks.find(item => item.task_id === taskId);
@@ -189,7 +189,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
     const loadBrands = useCallback(async () => {
         try {
-            const response = await fetch("/api/social", { cache: "no-store" });
+            const response = await fetch("/api/social?includeAssets=0", { cache: "no-store" });
             if (!response.ok) return;
             const data = await response.json() as { brands?: BrandSystem[] };
             const nextBrands = Array.isArray(data.brands) ? data.brands : [];
@@ -738,7 +738,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             setPendingGeneration({ model: "Carrusel", startedAt: Date.now(), progress: "Revisando páginas pendientes…" });
             try {
                 const [response, catalogResponse] = await Promise.all([
-                    fetch("/api/social", { cache: "no-store" }),
+                    fetch("/api/social?includeAssets=0", { cache: "no-store" }),
                     fetch("/api/catalog?mediaType=image", { cache: "no-store" }),
                 ]);
                 if (!response.ok) throw new Error("No se pudo cargar el carrusel.");
@@ -1040,7 +1040,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     className="shrink-0 truncate border-b border-white/10 px-4 py-3 text-left text-xs text-white/65 hover:text-white">
                     Ver conversación · {activeChat.title}
                 </button>}
-            {!composerCollapsed && historyOpen && <GenerationChats key={chatView + (activeChat?.id ?? "")} view={chatView} id={activeChat?.id ?? ""} setView={setChatView}
+            {!composerCollapsed && historyOpen && <GenerationChats view={chatView} id={activeChat?.id ?? ""} setView={setChatView}
                 onOpen={c => { activateChat(c, "conversation"); if (mode === "carousel") onModeChange("image"); }} onTitle={title => setActiveChat(c => c ? { ...c, title } : c)}
                 onDeleted={id => {
                     if (!id || id === activeChat?.id) {

@@ -1,3 +1,4 @@
+import { inMediaFolder, isOpenUncensoredTask, OPEN_UNCENSORED } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
@@ -47,7 +48,7 @@ function buildLibraryItems(
             title: task.prompt || "Imagen sin descripción", detail: task.model_id,
             date: Date.parse(task.created_at) || 0, status: task.status,
             preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&preview=gallery` : undefined,
-            hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+            hiddenByDefault: isOpenUncensoredTask(task),
             href: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&download=1` : undefined,
         }); }
     }
@@ -57,19 +58,20 @@ function buildLibraryItems(
         title: task.prompt || "Video sin descripción", detail: task.model_id,
         date: Date.parse(task.created_at) || 0, status: task.status,
         preview: task.video_path ? `/api/download/${encodeURIComponent(task.task_id)}?inline=1` : task.video_urls?.[0],
-        hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+        hiddenByDefault: isOpenUncensoredTask(task),
         href: task.video_path ? `/api/download/${encodeURIComponent(task.task_id)}` : task.video_urls?.[0],
     });
 
     for (const project of carousels) if (project.format === "carousel") {
-        const taskId = (project.slides?.flatMap(slide => slide.taskIds) ?? project.taskIds).find(id => hasMedia(imageById.get(id) ?? {}));
+        const ids = project.slides?.flatMap(slide => slide.taskIds) ?? project.taskIds;
+        const taskId = ids.find(id => hasMedia(imageById.get(id) ?? {}));
         all.push({
             kind: "carousel", id: project.id, companyId: project.companyId,
             title: project.name, detail: project.brief,
             searchText: project.slides?.map(slide => `${slide.title} ${slide.body} ${slide.visualPrompt}`).join(" "),
             date: project.createdAt, status: project.status,
             preview: taskId ? `/api/download/${encodeURIComponent(taskId)}?index=0&preview=gallery` : undefined,
-            hiddenByDefault: taskId ? imageById.get(taskId)?.provider_id === "openuncensored" || Boolean(imageById.get(taskId)?.model_id.startsWith("openuncensored:")) : false,
+            hiddenByDefault: ids.some(id => isOpenUncensoredTask(imageById.get(id))),
             href: `/api/social/carousels/${encodeURIComponent(project.id)}/export?format=zip`,
             carouselId: project.id,
         });
@@ -89,27 +91,32 @@ function buildLibraryItems(
     });
 
     const assetById = new Map(assets.map(asset => [asset.id, asset]));
-    const hiddenAssets = hiddenWorkflowAssetIds(runs);
+    const hiddenAssets = hiddenWorkflowAssetIds(runs, assets);
     for (const run of runs) {
-        const assetId = [...new Set(Object.values(run.nodes).flatMap(outputAssets))]
-            .find(id => ["image", "video"].includes(assetById.get(id)?.kind ?? ""));
-        const asset = assetId ? assetById.get(assetId) : undefined;
-        all.push({
-            kind: "workflow", id: run.id, companyId: run.companyId, title: run.name,
-            detail: "Ejecución de workflow", date: run.createdAt, status: run.status,
-            preview: assetId ? `/api/workflows/assets/${assetId}${asset?.kind === "image" ? "?preview=gallery" : ""}` : undefined,
-            hiddenByDefault: assetId ? hiddenAssets.has(assetId) : false,
-            href: assetId ? `/api/workflows/assets/${assetId}?download=1` : undefined,
-            videoPreview: asset?.kind === "video", workflowId: run.workflowId, runId: run.id,
-        });
+        const ids = [...new Set(Object.values(run.nodes).flatMap(outputAssets))]
+            .filter(id => ["image", "video"].includes(assetById.get(id)?.kind ?? ""));
+        const special = ids.filter(id => hiddenAssets.has(id));
+        // Each special output needs its own download, including alternate angles and formats.
+        for (const assetId of special.length ? special : [ids[0]]) {
+            const asset = assetId ? assetById.get(assetId) : undefined;
+            all.push({
+                kind: "workflow", id: run.id, companyId: run.companyId, title: run.name,
+                detail: "Ejecución de workflow", date: run.createdAt, status: run.status,
+                preview: assetId ? `/api/workflows/assets/${assetId}${asset?.kind === "image" ? "?preview=gallery" : ""}` : undefined,
+                hiddenByDefault: assetId ? hiddenAssets.has(assetId) : false,
+                href: assetId ? `/api/workflows/assets/${assetId}?download=1` : undefined,
+                videoPreview: asset?.kind === "video", workflowId: run.workflowId, runId: run.id,
+            });
+        }
     }
 
     return all.sort((a, b) => b.date - a.date);
 }
 
 function paginateLibrary(items: CompanyLibraryItem[], params: { page: number; folder: string; kind: LibraryKind | "all"; query: string }) {
-    const folderFiltered = items.filter(item => params.folder === "all"
-        || (params.folder === "unassigned" ? !item.companyId : item.companyId === params.folder));
+    const folderFiltered = items.filter(item => inMediaFolder(!!item.hiddenByDefault, params.folder)
+        && (params.folder === OPEN_UNCENSORED || params.folder === "all"
+            || (params.folder === "unassigned" ? !item.companyId : item.companyId === params.folder)));
     const filtered = folderFiltered.filter(item => (params.kind === "all" || item.kind === params.kind)
         && (!params.query || `${item.title} ${item.detail} ${item.searchText ?? ""} ${item.id}`.toLocaleLowerCase("es").includes(params.query)));
     const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -118,11 +125,15 @@ function paginateLibrary(items: CompanyLibraryItem[], params: { page: number; fo
         items: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
         page: { page, pageSize: PAGE_SIZE, total: filtered.length, totalPages } satisfies CompanyLibraryPage,
         counts: items.reduce<Record<string, number>>((result, item) => {
+            if (item.hiddenByDefault) {
+                result[OPEN_UNCENSORED]++;
+                return result;
+            }
             const key = item.companyId || "unassigned";
             result[key] = (result[key] ?? 0) + 1;
             result.all = (result.all ?? 0) + 1;
             return result;
-        }, { all: 0, unassigned: 0 }),
+        }, { all: 0, unassigned: 0, [OPEN_UNCENSORED]: 0 }),
     };
 }
 

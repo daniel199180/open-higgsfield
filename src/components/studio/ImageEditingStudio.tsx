@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- authenticated gallery previews */
 
+import { OPEN_UNCENSORED, OPEN_UNCENSORED_LABEL, inMediaFolder } from "@/lib/media-folder";
 import { useEffect, useRef, useState } from "react";
 import { Images, Loader2, Upload, X } from "lucide-react";
 import { useImageTasks, revalidateImageTasks } from "@/hooks/useImageTasks";
@@ -9,15 +10,15 @@ import { ImageEditor } from "@/components/tasks/ImageEditor";
 import { useCompanySelection } from "@/components/command-bar/CompanySelect";
 import { isLayerTask } from "@/lib/image-layer-task";
 import type { EditorDocument } from "@/lib/editor-document";
-import { HiddenMedia } from "@/components/ui/HiddenMedia";
 
 type Selection = { taskId: string; index: number; imageUrl: string; prompt?: string; documentId?: string };
 type SavedDocument = Omit<EditorDocument, "history"> & { versions: number; previewTaskId: string; previewIndex: number; hiddenByDefault?: boolean };
 
 export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: () => void; registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void }) {
-    const { tasks, isLoading } = useImageTasks();
     const { companies } = useCompanySelection();
     const [folderFilter, setFolderFilter] = useState("all");
+    const special = folderFilter === OPEN_UNCENSORED;
+    const { tasks, isLoading } = useImageTasks(true, { folder: special ? OPEN_UNCENSORED : undefined });
     const [search, setSearch] = useState("");
     const [selected, setSelected] = useState<Selection | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -30,24 +31,25 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
     useEffect(() => {
         if (!pickerOpen) return;
         let active = true;
-        fetch("/api/images/documents", { cache: "no-store" }).then(async response => {
+        fetch(special ? `/api/images/documents?folder=${OPEN_UNCENSORED}` : "/api/images/documents", { cache: "no-store" }).then(async response => {
             const result = await response.json(); if (!response.ok) throw new Error(result.error || "No se pudieron cargar las ediciones guardadas.");
             if (active) { setSavedDocuments(result.documents ?? []); setDocumentsError(""); }
         }).catch(cause => { if (active) setDocumentsError(cause.message); });
         return () => { active = false; };
-    }, [pickerOpen]);
+    }, [pickerOpen, special]);
     useEffect(() => {
         if (!pickerOpen) return;
         const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape" && !inFlight.current) setPickerOpen(false); };
         window.addEventListener("keydown", closeOnEscape);
         return () => window.removeEventListener("keydown", closeOnEscape);
     }, [pickerOpen]);
+    const visibleDocuments = savedDocuments.filter(doc => inMediaFolder(!!doc.hiddenByDefault, folderFilter));
     const images = tasks.filter((task) => !isLayerTask(task) && !task.reuse_state?.editor_internal && task.status === "COMPLETED" && (task.result_paths?.length || task.result_urls?.length)
-        && (folderFilter === "all" || (folderFilter === "unassigned" ? !task.company_id : task.company_id === folderFilter))
+        && (special || folderFilter === "all" || (folderFilter === "unassigned" ? !task.company_id : task.company_id === folderFilter))
         && (!search.trim() || `${task.prompt ?? ""} ${task.model_id}`.toLocaleLowerCase("es").includes(search.trim().toLocaleLowerCase("es"))))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .flatMap((task) => Array.from({ length: Math.min(10, Math.max(task.result_paths?.length ?? 0, task.result_urls?.length ?? 0)) }, (_, index) => ({
-            taskId: task.task_id, index, imageUrl: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`, prompt: task.prompt, hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+            taskId: task.task_id, index, imageUrl: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`, prompt: task.prompt,
         })).filter(({ index }) => !!task.result_paths?.[index] || /^(?:data:image\/(?:png|jpeg|webp);base64,|\/api\/download\/)/.test(task.result_urls?.[index] ?? "")));
 
     useEffect(() => {
@@ -103,7 +105,7 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
             if (!response.ok || !data.document) throw new Error(data.error || "No se pudo abrir el archivo.");
             const id = crypto.randomUUID();
             const title = `${data.document.title.slice(0, 152)} (copia)`;
-            const saved = await fetch("/api/images/documents", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title, sourceTaskId: doc.sourceTaskId, sourceIndex: doc.sourceIndex, history: data.document.history, expectedRevision: 0 }) });
+            const saved = await fetch(special ? `/api/images/documents?folder=${OPEN_UNCENSORED}` : "/api/images/documents", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, title, sourceTaskId: doc.sourceTaskId, sourceIndex: doc.sourceIndex, history: data.document.history, expectedRevision: 0 }) });
             const result = await saved.json() as { error?: string };
             if (!saved.ok) throw new Error(result.error || "No se pudo duplicar el archivo.");
             setSelected({ taskId: doc.sourceTaskId, index: doc.sourceIndex, imageUrl: `/api/download/${encodeURIComponent(doc.sourceTaskId)}?index=${doc.sourceIndex}`, prompt: title, documentId: id });
@@ -113,20 +115,20 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
     }
 
     return <>
-        <ImageEditor registerBeforeLeave={registerBeforeLeave} key={selected?.documentId ?? "empty"} documentId={selected?.documentId} imageUrl={selected?.imageUrl ?? ""} taskId={selected?.taskId} index={selected?.index ?? 0} prompt={selected?.prompt} embedded onClose={onBack} onRequestImage={() => { setError(""); setPickerOpen(true); }} onOpenDocument={id => setSelected(previous => previous ? { ...previous, documentId: id } : previous)} onNewFromOriginal={() => { if (selected) newFromOriginal({ taskId: selected.taskId, index: selected.index, imageUrl: selected.imageUrl, prompt: tasks.find(task => task.task_id === selected.taskId)?.prompt || "Nueva edición" }); }} />
+        <ImageEditor registerBeforeLeave={registerBeforeLeave} key={selected?.documentId ?? "empty"} documentId={selected?.documentId} imageUrl={selected?.imageUrl ?? ""} taskId={selected?.taskId} index={selected?.index ?? 0} prompt={selected?.prompt} embedded onClose={onBack} onRequestImage={() => { setError(""); setFolderFilter("all"); setPickerOpen(true); }} onOpenDocument={id => setSelected(previous => previous ? { ...previous, documentId: id } : previous)} onNewFromOriginal={() => { if (selected) newFromOriginal({ taskId: selected.taskId, index: selected.index, imageUrl: selected.imageUrl, prompt: tasks.find(task => task.task_id === selected.taskId)?.prompt || "Nueva edición" }); }} />
         {pickerOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 text-white backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !uploading) setPickerOpen(false); }}>
             <section role="dialog" aria-modal="true" aria-label="Seleccionar imagen para editar" className="flex max-h-[min(92dvh,900px)] max-[600px]:[&_input]:text-base [@media(max-height:540px)]:overflow-y-auto [@media(max-height:540px)]:[&>div]:shrink-0 w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#111] shadow-2xl">
                 <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4 sm:p-5"><div><h2 className="flex items-center gap-2 text-lg font-bold"><Images className="h-5 w-5 text-brand" /> Elegir imagen</h2><p className="mt-1 text-xs text-white/50">Selecciona una imagen de tu galería o sube una nueva.</p></div><div className="flex items-center gap-2"><label className="flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-3 py-2 text-sm font-bold text-white hover:bg-[#005e79]"><input type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" disabled={uploading} onChange={(event) => { void uploadImage(event.target.files?.[0]); event.target.value = ""; }} />{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{uploading ? "Subiendo…" : "Subir imagen"}</label><button type="button" onClick={() => setPickerOpen(false)} disabled={uploading} aria-label="Cerrar galería" className="rounded-xl border border-white/15 p-2 hover:bg-white/10 disabled:opacity-40"><X className="h-5 w-5" /></button></div></header>
-                <div className="flex flex-wrap gap-2 border-b border-white/10 px-4 py-3 sm:px-5"><input aria-label="Buscar imagen" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar imagen…" className="min-w-44 flex-1 rounded-xl border border-white/15 bg-[#191919] px-3 py-2 text-sm outline-none focus:border-brand" /><select aria-label="Filtrar por empresa" value={folderFilter} onChange={event => setFolderFilter(event.target.value)} className="max-w-full rounded-xl border border-white/15 bg-[#191919] px-3 py-2 text-sm"><option value="all">Todas las empresas</option><option value="unassigned">Sin empresa</option>{companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>
+                <div className="flex flex-wrap gap-2 border-b border-white/10 px-4 py-3 sm:px-5"><input aria-label="Buscar imagen" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar imagen…" className="min-w-44 flex-1 rounded-xl border border-white/15 bg-[#191919] px-3 py-2 text-sm outline-none focus:border-brand" /><select aria-label="Filtrar por carpeta" value={folderFilter} onChange={event => setFolderFilter(event.target.value)} className="max-w-full rounded-xl border border-white/15 bg-[#191919] px-3 py-2 text-sm"><option value="all">Todas las empresas</option><option value={OPEN_UNCENSORED}>{OPEN_UNCENSORED_LABEL}</option><option value="unassigned">Sin empresa</option>{companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}</select></div>
                 <div className="min-h-0 overflow-y-auto p-4 sm:p-5">
                     <section aria-label="Archivos de edición guardados" className="mb-6">
                         <h3 className="mb-1 text-sm font-semibold">Mis archivos de edición</h3>
                         <p className="mb-3 text-xs text-white/50">Cada archivo conserva sus propias capas y su historial. Puedes crear varios desde la misma imagen.</p>
                         {documentsError && <p role="alert" className="mb-3 text-xs text-amber-200">{documentsError}</p>}
                         <div className="grid gap-2 sm:grid-cols-2">
-                            {savedDocuments.filter(doc => !search.trim() || doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(doc =>
+                            {visibleDocuments.filter(doc => !search.trim() || doc.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(doc =>
                                 <div key={doc.id} className="flex items-center gap-3 rounded-xl border border-white/15 bg-[#191919] p-3">
-                                    <HiddenMedia hidden={doc.hiddenByDefault} className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}&preview=thumb`} loading="lazy" decoding="async" alt="" className="h-full w-full rounded object-contain" /></HiddenMedia>
+                                    <div className="h-24 w-28 shrink-0"><img src={`/api/download/${encodeURIComponent(doc.previewTaskId || doc.sourceTaskId)}?index=${doc.previewIndex ?? doc.sourceIndex}&preview=thumb`} loading="lazy" decoding="async" alt="" className="h-full w-full rounded object-contain" /></div>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{doc.title}</p>
                                         <p className="text-xs text-white/50">{doc.versions} versiones · {new Date(doc.updatedAt).toLocaleString("es")}</p>
@@ -139,16 +141,16 @@ export function ImageEditingStudio({ onBack, registerBeforeLeave }: { onBack: ()
                                 </div>
                             )}
                         </div>
-                        {!savedDocuments.length && !documentsError && <p className="text-xs text-white/50">Aún no hay archivos. Selecciona una imagen para crear el primero.</p>}
+                        {!visibleDocuments.length && !documentsError && <p className="text-xs text-white/50">Aún no hay archivos. Selecciona una imagen para crear el primero.</p>}
                     </section>
                     <h3 className="mb-3 text-sm font-semibold">Galería de imágenes · crear archivo nuevo</h3>
                     {error && <p role="alert" className="mb-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-3 text-sm text-amber-200">{error}</p>}
                     {isLoading ? <p className="py-12 text-center text-sm text-white/50">Cargando imágenes…</p> : images.length ?
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{images.map(image =>
-                            <HiddenMedia key={`${image.taskId}:${image.index}`} hidden={image.hiddenByDefault} className="aspect-square"><button type="button" onClick={() => newFromOriginal(image)} disabled={uploading} className="group w-full overflow-hidden rounded-xl border border-white/10 bg-[#191919] text-left transition hover:border-brand/70 disabled:opacity-50">
+                            <button key={`${image.taskId}:${image.index}`} type="button" onClick={() => newFromOriginal(image)} disabled={uploading} className="group w-full overflow-hidden rounded-xl border border-white/10 bg-[#191919] text-left transition hover:border-brand/70 disabled:opacity-50">
                                 <div className="grid aspect-square place-items-center bg-[#0a0a0a]"><img src={`${image.imageUrl}&preview=gallery`} loading="lazy" decoding="async" alt="Vista previa de imagen" className="h-full max-h-full w-full object-contain" /></div>
                                 <p className="truncate p-3 text-xs text-white/65">{image.prompt?.slice(0, 120) || "Imagen sin descripción"}</p>
-                            </button></HiddenMedia>
+                            </button>
                         )}</div> : <div className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-white/50">No hay imágenes con estos filtros. Puedes subir una nueva.</div>}
                 </div>
             </section>

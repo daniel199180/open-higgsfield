@@ -194,7 +194,7 @@ export function StudioShell({ initialAuthenticated, initialAdminConfigured }: { 
               {mode === "audio" ? <AudioStudio onModeChange={changeMode} /> : <div className="flex h-full flex-col-reverse md:flex-row">
                 <CommandBar mode={mode} onModeChange={changeMode} />
                 <div className="min-h-0 min-w-0 flex-1 md:peer-data-[collapsed=true]:pt-16">
-                  {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid mode={mode} />}
+                  {mode === "logo" ? <LogoResults /> : mode === "carousel" ? <CarouselResults /> : <ResultsGrid key={mode} mode={mode} />}
                 </div>
               </div>}
             </div>}

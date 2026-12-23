@@ -1,3 +1,4 @@
+import { inMediaFolder, isOpenUncensoredTask } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { isLayerTask } from "@/lib/image-layer-task";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
@@ -24,9 +25,10 @@ export async function GET(req: NextRequest) {
     const denied = await authorizeRequest(req); if (denied) return denied;
     try {
         await initStore();
+        const folder = req.nextUrl.searchParams.get("folder");
         const images: GalleryImage[] = [];
         for (const task of getImageTasks()) {
-            if (task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
+            if (!inMediaFolder(isOpenUncensoredTask(task), folder) || task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
             const urls = task.result_urls ?? [];
             urls.forEach((url, index) => { if (!url) return; images.push({
                 id: `task:${task.task_id}:${index}`,
@@ -35,12 +37,13 @@ export async function GET(req: NextRequest) {
                 createdAt: Date.parse(task.created_at) || 0,
                 source: "generation",
                 taskId: task.task_id,
-                hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+                hiddenByDefault: isOpenUncensoredTask(task),
             }); });
         }
         const assets = await workflowStore().list<Asset>("asset:");
-        const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"));
+        const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"), assets);
         for (const asset of assets) {
+            if (!inMediaFolder(hiddenAssets.has(asset.id), folder)) continue;
             if (asset.kind !== "image") continue;
             images.push({ id: `asset:${asset.id}`, url: `/api/workflows/assets/${asset.id}`, title: "Imagen guardada", createdAt: asset.createdAt, source: "asset", hiddenByDefault: hiddenAssets.has(asset.id) });
         }

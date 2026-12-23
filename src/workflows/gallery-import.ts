@@ -1,4 +1,5 @@
 import "server-only";
+import { isOpenUncensoredTask, OPEN_UNCENSORED } from "@/lib/media-folder";
 import fs from "node:fs/promises";
 import { downloadPublicMedia } from "@/lib/media-download";
 import { getTask, initStore } from "@/lib/task-store";
@@ -47,5 +48,5 @@ export async function importGalleryImage(id: string): Promise<Asset> {
             throw new WorkflowError("No se encuentra el archivo de esta imagen en la galería.", 404);
         }
     }
-    return saveAsset(data, "image");
+    return saveAsset(data, "image", undefined, isOpenUncensoredTask(task) ? OPEN_UNCENSORED : task.provider_id);
 }

@@ -164,7 +164,7 @@ export async function processWorkflowStep(deps: Dependencies = {}): Promise<bool
                 const result = await provider.poll({ mediaType: "image", providerModelId: cap.provider_model_id ?? cap.id, operation: item?.operation });
                 await billingStore().begin({ id: billId, source: "workflow", provider: provider.id, connection: cap.provider_connection_id ?? "environment", model: cap.provider_model_id ?? cap.id, label: cap.label, media: "image", created: new Date(item?.startedAt ?? run.createdAt).toISOString(), status: result.status });
                 await billingStore().update(billId, result.status, result.usage);
-                if (result.status === "COMPLETED") await completeFormat(await (deps.persist ?? persistGeneratedAssets)(result.assets, "image"));
+                if (result.status === "COMPLETED") await completeFormat(await (deps.persist ?? persistGeneratedAssets)(result.assets, "image", provider.id));
                 else if (result.status === "CREATED" || result.status === "IN_PROGRESS") await mutate((_current, state) => {
                     const currentAngle = state.angles![angle.id];
                     const currentItem = currentAngle.formats?.[selectedFormatKey!] ?? currentAngle;
@@ -219,7 +219,7 @@ export async function processWorkflowStep(deps: Dependencies = {}): Promise<bool
                 if (!owned || !allowed) return true;
                 submitted = true;
                 const result = await trackedSubmit(billId, "workflow", provider, { mediaType: "image", modelId: cap.id, providerModelId: cap.provider_model_id ?? cap.id, providerMode: cap.provider_mode, connectionId: cap.provider_connection_id, capabilities: cap, params, media });
-                if (result.status === "COMPLETED") await completeFormat(await (deps.persist ?? persistGeneratedAssets)(result.assets, "image"));
+                if (result.status === "COMPLETED") await completeFormat(await (deps.persist ?? persistGeneratedAssets)(result.assets, "image", provider.id));
                 else await mutate((current, state) => {
                     state.status = "polling"; state.nextPollAt = Date.now() + 3000;
                     const currentAngle = state.angles![angle.id];
@@ -236,7 +236,7 @@ export async function processWorkflowStep(deps: Dependencies = {}): Promise<bool
                 const result = await provider.poll({ mediaType: node.kind, providerModelId: cap.provider_model_id ?? cap.id, operation: previous.operation });
                 await billingStore().begin({ id: `workflow:${run.id}:${nodeId}`, source: "workflow", provider: provider.id, connection: cap.provider_connection_id ?? "environment", model: cap.provider_model_id ?? cap.id, label: cap.label, media: node.kind, created: new Date(previous.startedAt ?? run.createdAt).toISOString(), status: result.status });
                 await billingStore().update(`workflow:${run.id}:${nodeId}`, result.status, result.usage);
-                if (result.status === "COMPLETED") await complete({ kind: node.kind, assetIds: await (deps.persist ?? persistGeneratedAssets)(result.assets, node.kind) });
+                if (result.status === "COMPLETED") await complete({ kind: node.kind, assetIds: await (deps.persist ?? persistGeneratedAssets)(result.assets, node.kind, provider.id) });
                 else if (result.status === "CREATED" || result.status === "IN_PROGRESS") await mutate((_current, state) => {
                     if (result.operation !== undefined) state.operation = result.operation;
                     state.nextPollAt = Date.now() + 10_000; state.pollErrors = 0; state.error = undefined;
@@ -263,7 +263,7 @@ export async function processWorkflowStep(deps: Dependencies = {}): Promise<bool
                 if (!owned || !allowed) return true;
                 submitted = true;
                 const result = await trackedSubmit(`workflow:${run.id}:${nodeId}`, "workflow", provider, { mediaType: node.kind, modelId: cap.id, providerModelId: cap.provider_model_id ?? cap.id, providerMode: cap.provider_mode, connectionId: cap.provider_connection_id, capabilities: cap, params, media });
-                if (result.status === "COMPLETED") await complete({ kind: node.kind, assetIds: await (deps.persist ?? persistGeneratedAssets)(result.assets, node.kind) });
+                if (result.status === "COMPLETED") await complete({ kind: node.kind, assetIds: await (deps.persist ?? persistGeneratedAssets)(result.assets, node.kind, provider.id) });
                 else await mutate((current, state) => {
                     state.status = "polling"; state.operation = result.operation; state.providerTaskId = result.providerTaskId; state.nextPollAt = Date.now() + 3000;
                     event(current, "El proveedor aceptó la tarea. Esperando resultado.", nodeId);

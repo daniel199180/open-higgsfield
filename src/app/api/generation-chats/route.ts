@@ -1,3 +1,4 @@
+import { inMediaFolder, isOpenUncensoredTask, OPEN_UNCENSORED } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
@@ -13,19 +14,25 @@ export async function GET(req: NextRequest) {
     const params = req.nextUrl.searchParams;
     const q = params.get("q") ?? "";
     const id = params.get("id");
+    const folder = params.get("folder");
+    const store = getStore();
+    const tasks = [...store.values()].filter(task => inMediaFolder(isOpenUncensoredTask(task), folder));
     if (id) {
         const chat = await workflowStore().read<GenerationChat>(prefix + id);
         if (!chat || chat.deleted) return json({ error: "Chat no encontrado." }, 404);
-        const tasks = [...getStore().values()].filter(task => task.reuse_state?.chat_id === id || task.task_id === chat.seedTaskId);
-        const { groups, summaries } = chatHistory([chat], tasks);
+        const thread = tasks.filter(task => task.reuse_state?.chat_id === id || task.task_id === chat.seedTaskId);
+        const { groups, summaries } = chatHistory([chat], thread);
         return json({ chat: summaries[0], turns: groups.get(id) });
     }
     const chats = await workflowStore().list<GenerationChat>(prefix, true);
-    const { summaries, legacy } = chatHistory(chats, getStore().values(), q);
+    const { summaries, legacy } = chatHistory(chats, tasks, q);
     const term = q.trim().toLocaleLowerCase();
+    // Keep genuinely new chats in the main list, without empty entries for chats in the other folder.
+    const occupied = new Set([...store.values()].map(task => task.reuse_state?.chat_id));
+    const empty = new Set(chats.filter(chat => !occupied.has(chat.id) && !store.has(chat.seedTaskId ?? "")).map(chat => chat.id));
     const rows = params.get("legacy") === "1"
         ? [...legacy.values()].filter(t => t.prompt.toLocaleLowerCase().includes(term)).sort((a,b) => b.createdAt.localeCompare(a.createdAt))
-        : summaries;
+        : summaries.filter(chat => chat.count > 0 || (folder !== OPEN_UNCENSORED && empty.has(chat.id)));
     const pages = Math.max(1, Math.ceil(rows.length / 25));
     const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get("page"))) || 1));
     return json({ items: rows.slice((page-1)*25, page*25), pages, page });

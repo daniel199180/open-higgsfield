@@ -12,7 +12,8 @@ import { useImageDeletion } from "./useImageDeletion";
 import { useImageTasks } from "@/hooks/useImageTasks";
 import type { VideoTask, ImageTask, TaskEvent } from "@/types";
 import { isLayerTask } from "@/lib/image-layer-task";
-import { HiddenMedia } from "@/components/ui/HiddenMedia";
+import { OPEN_UNCENSORED } from "@/lib/media-folder";
+import { MediaFolderButton } from "@/components/ui/MediaFolderButton";
 
 interface ResultsGridProps {
     mode: "video" | "image";
@@ -47,7 +48,7 @@ function formatFailureMessage(rawMessage: string | undefined, status: string | u
 }
 
 export function ResultsGrid({ mode }: ResultsGridProps) {
-    const t = useTranslations("tasks");
+    const [special, setSpecial] = useState(false);
     const [view, setView] = useState<ImageView>(() => {
         try { return window.localStorage.getItem(VIEW_KEY) === "thumb" ? "thumb" : "gallery"; }
         catch { return "gallery"; }
@@ -56,9 +57,31 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
         setView(next);
         try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* Private browsing can block storage. */ }
     }
+    const folder = special ? OPEN_UNCENSORED : undefined;
+    return <div className="flex h-full flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 sm:px-4">
+            <MediaFolderButton open={special} onChange={setSpecial} />
+            {mode === "image" && (
+                <div role="group" aria-label="Vista de imágenes" className="flex gap-1 rounded-2xl border border-white/10 bg-[#101010] p-1">
+                    {imageViews.map(({ id, label, icon: Icon }) => (
+                        <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}
+                            className="flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white/60 hover:text-white aria-pressed:bg-brand/15 aria-pressed:text-brand">
+                            <Icon size={18} aria-hidden="true" /><span className="max-[460px]:sr-only">{label}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+        {/* Remount on folder changes so cached results, exit animations and the viewer never cross folders. */}
+        <FolderResults key={folder ?? "main"} mode={mode} folder={folder} view={view} />
+    </div>;
+}
+
+function FolderResults({ mode, folder, view }: ResultsGridProps & { folder?: string; view: ImageView }) {
+    const t = useTranslations("tasks");
     const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
-    const { tasks: videoTasks, hasMore: hasMoreVideos, isValidating: loadingVideos } = useVideoTasks(mode === "video", historyLimit);
-    const { tasks: imageTasks, hasMore: hasMoreImages, isValidating: loadingImages } = useImageTasks(mode === "image", historyLimit, true);
+    const { tasks: videoTasks, hasMore: hasMoreVideos, isValidating: loadingVideos, isLoading: initialVideos } = useVideoTasks(mode === "video", historyLimit, folder);
+    const { tasks: imageTasks, hasMore: hasMoreImages, isValidating: loadingImages, isLoading: initialImages } = useImageTasks(mode === "image", { limit: historyLimit, gallery: true, folder });
     const [lightbox, setLightbox] = useState<{ images: string[]; index: number; modelId?: string; prompt?: string; mediaType?: "image" | "video"; sourceTaskId?: string; sourceIndex?: number } | null>(null);
 
     const handleDeleteVideo = useCallback(async (id: string) => {
@@ -77,7 +100,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
         return (videoTasks as VideoTask[])
             .filter((t) => {
                 const s = t.status ?? t.freepik_status ?? "CREATED";
-                return t.provider_id !== "openuncensored" && !t.model_id.startsWith("openuncensored:") && s === "COMPLETED" && (t.video_path || (t.video_urls && t.video_urls.length > 0));
+                return s === "COMPLETED" && (t.video_path || (t.video_urls && t.video_urls.length > 0));
             })
             .map((t) => ({
                 url: t.video_path ? `/api/download/${t.task_id}?inline=1` : t.video_urls![0],
@@ -86,8 +109,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
             }));
     }, [videoTasks]);
 
-    const openVideoLightbox = useCallback((videoUrl: string, sensitive: boolean) => {
-        if (sensitive) { setLightbox({ images: [videoUrl], index: 0, mediaType: "video" }); return; }
+    const openVideoLightbox = useCallback((videoUrl: string) => {
         const urls = allVideoItems.map((v) => v.url);
         const idx = urls.indexOf(videoUrl);
         const item = allVideoItems[idx >= 0 ? idx : 0];
@@ -106,8 +128,10 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
     const loadingMore = mode === "video" ? loadingVideos : loadingImages;
 
     return (
-        <div className="h-full overflow-y-auto pb-5">
-            {isEmpty ? (
+        <div className="min-h-0 flex-1 overflow-y-auto pb-5">
+            {(mode === "video" ? initialVideos : initialImages) ? (
+                <p role="status" className="py-12 text-center text-sm text-white/50">Cargando…</p>
+            ) : isEmpty ? (
                 <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-4">
                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: "rgba(255,255,255,.04)" }}>
                         <Inbox className="h-8 w-8" style={{ color: "rgba(244,247,251,.24)" }} />
@@ -115,24 +139,12 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                     <div>
                         <p className="text-sm font-medium" style={{ color: "rgba(244,247,251,.44)" }}>{t("empty")}</p>
                         <p className="text-xs mt-1" style={{ color: "rgba(244,247,251,.28)" }}>
-                            {mode === "video" ? "Genera un video para verlo aquí." : "Genera una imagen para verla aquí."}
+                            {folder ? "Esta carpeta está vacía." : mode === "video" ? "Genera un video para verlo aquí." : "Genera una imagen para verla aquí."}
                         </p>
                     </div>
                 </div>
             ) : (
                 <div className={mode === "video" ? "p-5" : "px-2 sm:px-4"}>
-                    {mode === "image" && (
-                        <div className="sticky top-0 z-10 flex justify-center bg-black/95 py-2 backdrop-blur md:justify-end">
-                            <div role="group" aria-label="Vista de imágenes" className="flex gap-1 rounded-2xl border border-white/10 bg-[#101010] p-1">
-                                {imageViews.map(({ id, label, icon: Icon }) => (
-                                    <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}
-                                        className="flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white/60 hover:text-white aria-pressed:bg-brand/15 aria-pressed:text-brand">
-                                        <Icon size={18} aria-hidden="true" />{label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
                     <div className={mode === "video" ? "isolate flex flex-wrap gap-[18px]" : view === "thumb"
                         ? "isolate grid grid-cols-[repeat(auto-fill,minmax(min(120px,30%),1fr))] gap-1"
                         : "isolate grid grid-cols-[repeat(auto-fill,minmax(min(228px,45%),1fr))] gap-2 md:gap-3"}>
@@ -145,7 +157,7 @@ export function ResultsGrid({ mode }: ResultsGridProps) {
                                         onDelete={handleDeleteVideo}
                                         onLightbox={(urls) => {
                                             const url = urls[0];
-                                            if (url) openVideoLightbox(url, task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"));
+                                            if (url) openVideoLightbox(url);
                                         }}
                                         t={t}
                                     />
@@ -288,7 +300,6 @@ function VideoResultCard({
     }
 
     return (
-        <HiddenMedia hidden={isCompleted && (task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"))} className="h-[240px] w-[320px] shrink-0">
         <motion.div
             layout
             initial={{ opacity: 0, scale: 0.95 }}
@@ -353,7 +364,6 @@ function VideoResultCard({
                 <p className="text-[11px] line-clamp-1 leading-relaxed font-bold" style={{ color: "rgba(244,247,251,.86)" }}>{modelLabel}</p>
             </div>
         </motion.div>
-        </HiddenMedia>
     );
 }
 
@@ -464,31 +474,28 @@ function ImageResultCard({
         );
     }
 
-    const sensitive = task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:");
     return (
         <>
             {images.map((url, idx) => url && (
                 <div key={`${task.task_id}-${idx}`} className={compact
                     ? "min-w-0 overflow-hidden rounded-lg bg-[#151515]"
                     : "min-w-0 overflow-hidden rounded-2xl bg-[#151515] ring-1 ring-inset ring-white/10"}>
-                    <HiddenMedia hidden={sensitive} compact={compact} className="aspect-square w-full">
-                        <button type="button" className="block aspect-square w-full overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-                            onClick={() => onLightbox([url], 0, task.model_id, task.prompt, "image", task.task_id, idx)}>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=${view}`}
-                                alt={task.prompt || `Imagen ${idx + 1}`}
-                                className={compact ? "size-full object-cover" : "size-full object-contain"}
-                                loading="lazy"
-                                decoding="async"
-                            />
-                        </button>
-                    </HiddenMedia>
+                    <button type="button" className="block aspect-square w-full overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                        onClick={() => onLightbox([url], 0, task.model_id, task.prompt, "image", task.task_id, idx)}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&preview=${view}`}
+                            alt={task.prompt || `Imagen ${idx + 1}`}
+                            className={compact ? "size-full object-cover" : "size-full object-contain"}
+                            loading="lazy"
+                            decoding="async"
+                        />
+                    </button>
                     {!compact && <div className="flex items-center pl-2.5">
                         <span title={modelLabel} className="min-w-0 flex-1 truncate text-[11px] font-medium text-white/65">{modelLabel}</span>
-                        {!sensitive && <a href={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&download=1`} download aria-label="Descargar imagen original" title="Descargar imagen original" className="grid size-11 shrink-0 place-items-center text-white/80 hover:text-brand">
+                        <a href={`/api/download/${encodeURIComponent(task.task_id)}?index=${idx}&download=1`} download aria-label="Descargar imagen original" title="Descargar imagen original" className="grid size-11 shrink-0 place-items-center text-white/80 hover:text-brand">
                             <Download size={16} />
-                        </a>}
+                        </a>
                         <button type="button" aria-label="Eliminar imagen" title="Eliminar imagen"
                             onClick={() => onDelete(task.task_id, idx, () => setImages(current => current.map((item, index) => index === idx ? "" : item)))}
                             className="grid size-11 shrink-0 place-items-center text-white/55 hover:text-amber-400"><Trash2 size={16} /></button>

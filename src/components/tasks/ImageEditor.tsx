@@ -151,7 +151,7 @@ export function ImageEditor({ imageUrl = "", taskId, index = 0, prompt, document
         const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
         window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn);
     }, [busy]);
-    const { tasks } = useImageTasks();
+    const { tasks } = useImageTasks(!!documentSource.taskId, { editorSource: documentSource.taskId });
     const currentTask = tasks.find((item) => item.task_id === currentTaskId && item.status === "COMPLETED");
     const rootId = typeof currentTask?.reuse_state?.edit_root_task_id === "string" ? currentTask.reuse_state.edit_root_task_id : documentSource.taskId;
     const rootIndex = typeof currentTask?.reuse_state?.edit_root_index === "number" ? currentTask.reuse_state.edit_root_index : documentSource.index;

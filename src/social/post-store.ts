@@ -1,4 +1,5 @@
 import "server-only";
+import { isOpenUncensoredTask } from "@/lib/media-folder";
 import { workflowStore, type Documents } from "@/workflows/store";
 import { WorkflowError, type Asset } from "@/workflows/types";
 import type { BrandSystem } from "./types";
@@ -11,7 +12,7 @@ export function profileKey(company: string, brand: string) {
 
 export function postView(post: Post): PostView {
     const task = post.taskId ? getTask(post.taskId) : undefined;
-    const hidden = task?.provider_id === "openuncensored" || task?.model_id.startsWith("openuncensored:");
+    const hidden = isOpenUncensoredTask(task);
     const hasImage =
         task?.media_type === "image" &&
         task.status === "COMPLETED" &&

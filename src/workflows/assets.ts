@@ -10,7 +10,7 @@ import type { GeneratedAsset } from "@/providers/types";
 import { workflowStore, WORKFLOW_DIR } from "./store";
 import { WorkflowError, type Asset } from "./types";
 
-export async function saveAsset(data: Buffer, kind: "image" | "video", mime?: string): Promise<Asset> {
+export async function saveAsset(data: Buffer, kind: "image" | "video", mime?: string, provider?: string): Promise<Asset> {
     if (!data.length || data.length > (kind === "image" ? 20 : 128) * 1024 * 1024) throw new WorkflowError("Archivo vacío o demasiado grande.");
     if (kind === "image") {
         const decoder = sharp(data, { limitInputPixels: 40_000_000 });
@@ -25,7 +25,7 @@ export async function saveAsset(data: Buffer, kind: "image" | "video", mime?: st
         if (!mp4 && !webm) throw new WorkflowError("El proveedor no devolvió un video válido.");
         mime = mp4 ? "video/mp4" : "video/webm";
     }
-    const asset: Asset = { id: crypto.randomUUID(), kind, mime, bytes: data.length, createdAt: Date.now() };
+    const asset: Asset = { id: crypto.randomUUID(), kind, mime, provider, bytes: data.length, createdAt: Date.now() };
     const directory = path.join(WORKFLOW_DIR, "assets");
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const file = await fs.open(path.join(directory, asset.id), "wx", 0o600);
@@ -76,12 +76,12 @@ export async function readAsset(id: string) {
     return { asset, data: await load() };
 }
 
-export async function persistGeneratedAssets(assets: GeneratedAsset[], kind: "image" | "video"): Promise<string[]> {
+export async function persistGeneratedAssets(assets: GeneratedAsset[], kind: "image" | "video", provider?: string): Promise<string[]> {
     if (!assets.length || assets.length > 4) throw new WorkflowError("Cantidad de resultados no admitida.");
     const ids: string[] = [];
     for (const item of assets) {
         const media = item.data ? { data: Buffer.from(item.data), mimeType: item.mimeType } : await downloadPublicMedia(item.url ?? "");
-        ids.push((await saveAsset(media.data, kind, media.mimeType)).id);
+        ids.push((await saveAsset(media.data, kind, media.mimeType, provider)).id);
     }
     return ids;
 }

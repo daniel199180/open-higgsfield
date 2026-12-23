@@ -1,7 +1,9 @@
 "use client";
 
+import { OPEN_UNCENSORED } from "@/lib/media-folder";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
+import { MediaFolderButton } from "@/components/ui/MediaFolderButton";
 import { Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { ChatSummary, ChatTurn } from "@/lib/generation-chats";
@@ -30,7 +32,13 @@ interface Props {
     onReference: (r: ChatReference, mode: MediaType) => void;
 }
 
-export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted, onSeed, onReuse, onReference }: Props) {
+export function GenerationChats(props: Props) {
+    const [special, setSpecial] = useState(false);
+    return <ChatFolder key={props.view + props.id} {...props} special={special} setSpecial={setSpecial} />;
+}
+
+function ChatFolder({ view, id, setView, onOpen, onTitle, onDeleted, onSeed, onReuse, onReference, special, setSpecial }:
+    Props & { special: boolean; setSpecial: (open: boolean) => void }) {
     const { mutate } = useSWRConfig();
     const [deletion, setDeletion] = useState<ChatSummary | "all" | null>(null);
     const [search, setSearch] = useState("");
@@ -42,8 +50,9 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
     const detail = view === "conversation";
     const legacy = view === "legacy";
     const params = new URLSearchParams({ q: search, page: String(page), legacy: legacy ? "1" : "0" });
+    if (special) params.set("folder", OPEN_UNCENSORED);
     const list = useSWR(detail ? null : "/api/generation-chats?" + params, read<{ items: (ChatSummary | ChatTurn)[]; page: number; pages: number }>, { dedupingInterval: 0 });
-    const thread = useSWR(detail && id ? "/api/generation-chats?id=" + id : null, read<{ chat: ChatSummary; turns: ChatTurn[] }>, {
+    const thread = useSWR(detail && id ? "/api/generation-chats?id=" + id + (special ? `&folder=${OPEN_UNCENSORED}` : "") : null, read<{ chat: ChatSummary; turns: ChatTurn[] }>, {
         dedupingInterval: 0, refreshInterval: data => data?.turns.some(t => !["COMPLETED", "FAILED", "CANCELLED", "ERROR"].includes(t.status)) ? 3500 : 0,
     });
     async function save(fn: () => Promise<void>) {
@@ -81,6 +90,7 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
             <div className="flex flex-wrap gap-2">{(["chats","legacy"] as const).map(v => <button className={button + " aria-pressed:bg-white/15"} aria-pressed={view === v} key={v} onClick={() => { setPage(1); setView(v); }}>{v === "chats" ? "Chats" : "Generaciones anteriores"}</button>)}</div>
             <input type="search" aria-label="Buscar en el historial" placeholder={legacy ? "Buscar un prompt…" : "Buscar por título o prompt…"} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2" />
         </>}
+        <MediaFolderButton open={special} onChange={open => { setPage(1); setSpecial(open); }} />
         {error && !deletion && <p role="alert">{error}</p>}
         <Dialog open={!!deletion} onOpenChange={open => { if (!open && !busy) { setDeletion(null); setError(""); } }}>
             <DialogContent showCloseButton={false} className="rounded-2xl border border-white/10 bg-[#161616] p-6 text-white sm:max-w-md">
@@ -110,7 +120,7 @@ export function GenerationChats({ view, id, setView, onOpen, onTitle, onDeleted,
                     <button type="button" aria-label={`Eliminar chat ${chat.title}`} title="Eliminar chat" onClick={() => { setError(""); setDeletion(chat); }}
                         className="mr-1 grid size-11 shrink-0 place-items-center rounded-xl text-white/55 hover:bg-amber-400/10 hover:text-amber-300"><Trash2 size={17} /></button>
                 </div>)}
-            {detail && !turns?.length && <p className="text-white/55">Escribe el primer prompt de este chat.</p>}
+            {detail && !turns?.length && <p className="text-white/55">No hay generaciones en esta carpeta del chat.</p>}
             {turns?.map(turn => <article key={turn.id} className="space-y-2 rounded-xl border border-white/10 p-3">
                 <div className="flex justify-between gap-2 text-xs text-white/55"><span>{turn.mediaType === "image" ? "Imagen" : "Video"}</span><time dateTime={turn.createdAt}>{new Date(turn.createdAt).toLocaleString("es")}</time></div>
                 <p className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{turn.prompt || "Generación sin texto"}</p>

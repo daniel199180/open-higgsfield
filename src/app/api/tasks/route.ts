@@ -1,13 +1,15 @@
-import { requireAdminRequest } from "@/lib/api-security";
+import { inMediaFolder, isOpenUncensoredTask } from "@/lib/media-folder";
+import { authorizeRequest } from "@/lib/api-security";
 import { NextRequest, NextResponse } from "next/server";
 import { getVideoTasks, initStore } from "@/lib/task-store";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-    const denied = await requireAdminRequest(); if (denied) return denied;
+  const denied = await authorizeRequest(request); if (denied) return denied;
   await initStore();
-  const tasks = getVideoTasks();
+  const folder = request.nextUrl.searchParams.get("folder");
+  const tasks = getVideoTasks().filter(task => inMediaFolder(isOpenUncensoredTask(task), folder));
   const requestedLimit = request.nextUrl.searchParams.get("limit");
   if (requestedLimit !== null) {
     const parsedLimit = Number.parseInt(requestedLimit, 10);

@@ -104,7 +104,7 @@ export function CharacterStudio({ onBack }: { onBack: () => void }) {
             for (let attempt = 0; attempt < 150; attempt++) {
                 await new Promise(resolve => window.setTimeout(resolve, 2000));
                 setProgress(`Generando retrato… ${Math.floor((attempt + 1) * 2)} s`);
-                const taskResponse = await fetch("/api/image-tasks", { cache: "no-store" });
+                const taskResponse = await fetch(`/api/image-tasks?taskId=${encodeURIComponent(result.task_id)}`, { cache: "no-store" });
                 if (!taskResponse.ok) continue;
                 const tasks = await taskResponse.json() as Array<{ task_id: string; status: string; error_message?: string }>;
                 const task = tasks.find(item => item.task_id === result.task_id);

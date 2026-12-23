@@ -1,3 +1,4 @@
+import { inMediaFolder, isOpenUncensoredTask } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, readLimitedBody, securityError } from "@/lib/api-security";
@@ -17,7 +18,15 @@ export async function GET(req: NextRequest) {
         if (id) return NextResponse.json({ document: await workflowStore().read<EditorDocument>(`editor:${identifier.parse(id)}`) ?? null }, { headers });
         const documents = await workflowStore().list<EditorDocument>("editor:");
         await initStore();
-        return NextResponse.json({ documents: documents.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ history, ...doc }) => { const source = getTask(doc.sourceTaskId); return { ...doc, versions: history.entries.length, previewTaskId: currentEditorSnapshot(history).taskId, previewIndex: currentEditorSnapshot(history).index, hiddenByDefault: source?.provider_id === "openuncensored" || Boolean(source?.model_id.startsWith("openuncensored:")) }; }) }, { headers });
+        const folder = req.nextUrl.searchParams.get("folder");
+        const visible = documents.flatMap(({ history, ...doc }) => {
+            const hiddenByDefault = isOpenUncensoredTask(getTask(doc.sourceTaskId))
+                || history.entries.some(entry => isOpenUncensoredTask(getTask(entry.snapshot.taskId)));
+            if (!inMediaFolder(hiddenByDefault, folder)) return [];
+            const preview = currentEditorSnapshot(history);
+            return [{ ...doc, versions: history.entries.length, previewTaskId: preview.taskId, previewIndex: preview.index, hiddenByDefault }];
+        });
+        return NextResponse.json({ documents: visible.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }, { headers });
     } catch (error) { return error instanceof z.ZodError ? NextResponse.json({ error: "Documento inválido." }, { status: 400, headers }) : securityError(error); }
 }
 export async function PUT(req: NextRequest) {

@@ -1,10 +1,11 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- private previews use authenticated media URLs */
 
+import { OPEN_UNCENSORED } from "@/lib/media-folder";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Check, ChevronLeft, ChevronRight, ImageOff, Images, Loader2, Music2, RefreshCw, Search } from "lucide-react";
-import { HiddenMedia } from "@/components/ui/HiddenMedia";
+import { MediaFolderButton } from "@/components/ui/MediaFolderButton";
 import type { GalleryResource, GalleryResourceKind } from "@/app/api/gallery/resources/route";
 
 const pageSize = 12;
@@ -36,10 +37,12 @@ interface GalleryResourcePickerProps {
 }
 
 export function GalleryResourcePicker({ kind, onPick, disabled, selected }: GalleryResourcePickerProps) {
+    const [special, setSpecial] = useState(false);
     const [input, setInput] = useState("");
     const [query, setQuery] = useState("");
     const [offset, setOffset] = useState(0);
     const params = new URLSearchParams({ kind, q: query, limit: String(pageSize), offset: String(offset) });
+    if (special) params.set("folder", OPEN_UNCENSORED);
     const { data, isLoading, error, mutate } = useSWR(`/api/gallery/resources?${params}`, loadResources, {
         revalidateOnFocus: false, shouldRetryOnError: false,
     });
@@ -68,20 +71,19 @@ export function GalleryResourcePicker({ kind, onPick, disabled, selected }: Gall
                         placeholder="Buscar…" className="min-w-0 bg-transparent py-2 text-xs outline-none placeholder:text-white/45" />
                 </label>
             </div>
+            <div className="mb-3"><MediaFolderButton open={special} onChange={open => { setSpecial(open); setOffset(0); }} /></div>
             {isLoading ? <div role="status" className="grid min-h-44 place-items-center text-white/50"><Loader2 size={22} className="animate-spin" /><span className="sr-only">Cargando galería</span></div>
                 : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-amber-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
                 : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>
                 : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {data.resources.map(resource => {
                         const picked = selected.includes(resource.url);
-                        return <HiddenMedia key={resource.id} hidden={resource.hiddenByDefault} className="aspect-square min-w-0">
-                            <button type="button" title={resource.title} aria-label={resource.title} disabled={disabled || picked}
-                                onClick={() => onPick(resource)}
-                                className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-brand" : ""}`}>
-                                <GalleryTile resource={resource} />
-                                {picked && <span className="absolute bottom-2 left-2 rounded-full bg-primary p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
-                            </button>
-                        </HiddenMedia>;
+                        return <button key={resource.id} type="button" title={resource.title} aria-label={resource.title} disabled={disabled || picked}
+                            onClick={() => onPick(resource)}
+                            className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-brand" : ""}`}>
+                            <GalleryTile resource={resource} />
+                            {picked && <span className="absolute bottom-2 left-2 rounded-full bg-primary p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
+                        </button>;
                     })}
                 </div>}
             {total > 0 && <div className="mt-3 flex items-center justify-between text-xs text-white/60">

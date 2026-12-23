@@ -43,7 +43,7 @@ export const graphSchema = z.object({
 export type WorkflowGraph = z.infer<typeof graphSchema>;
 export type WorkflowNode = WorkflowGraph["nodes"][number];
 export interface Workflow { id: string; name: string; revision: number; graph: WorkflowGraph; createdAt: number; updatedAt: number; deletedAt?: number }
-export interface Asset { id: string; kind: "image" | "video" | "vector" | "audio"; mime: string; bytes: number; createdAt: number }
+export interface Asset { id: string; provider?: string; kind: "image" | "video" | "vector" | "audio"; mime: string; bytes: number; createdAt: number }
 export interface NodeValue { kind: ValueKind; text?: string; assetIds?: string[] }
 export type NodeStatus = "pending" | "preparing" | "submitting" | "polling" | "approval" | "completed" | "failed" | "review" | "cancelled";
 export interface NodeRun {

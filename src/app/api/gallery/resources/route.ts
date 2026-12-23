@@ -1,3 +1,4 @@
+import { inMediaFolder, isOpenUncensoredTask } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { isLayerTask } from "@/lib/image-layer-task";
 import { authorizeRequest } from "@/lib/api-security";
@@ -27,32 +28,33 @@ export async function GET(req: NextRequest) {
     const denied = await authorizeRequest(req); if (denied) return denied;
     try {
         await initStore();
+        const folder = req.nextUrl.searchParams.get("folder");
         const resources: GalleryResource[] = [];
         const kind = req.nextUrl.searchParams.get("kind");
 
         if (!kind || kind === "image") {
             for (const task of getImageTasks()) {
-                if (task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
+                if (!inMediaFolder(isOpenUncensoredTask(task), folder) || task.status !== "COMPLETED" || isLayerTask(task) || task.reuse_state?.editor_internal) continue;
                 for (const [index, url] of (task.result_urls ?? []).entries()) { if (!url) continue; resources.push({
                     id: `task:${task.task_id}:${index}`, kind: "image",
                     url: `/api/download/${encodeURIComponent(task.task_id)}?index=${index}`,
                     title: task.prompt || "Imagen generada", createdAt: Date.parse(task.created_at) || 0,
                     source: "generation", taskId: task.task_id,
-                    hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+                    hiddenByDefault: isOpenUncensoredTask(task),
                 }); }
             }
         }
 
         if (!kind || kind === "video") {
             for (const task of getVideoTasks()) {
-                if (task.status !== "COMPLETED") continue;
+                if (!inMediaFolder(isOpenUncensoredTask(task), folder) || task.status !== "COMPLETED") continue;
                 const url = task.video_path ? `/api/download/${encodeURIComponent(task.task_id)}?inline=1` : task.video_urls?.[0];
                 if (!url) continue;
                 resources.push({
                     id: `task:${task.task_id}:video`, kind: "video", url,
                     title: task.prompt || "Video generado", createdAt: Date.parse(task.created_at) || 0,
                     source: "generation", taskId: task.task_id,
-                    hiddenByDefault: task.provider_id === "openuncensored" || task.model_id.startsWith("openuncensored:"),
+                    hiddenByDefault: isOpenUncensoredTask(task),
                 });
             }
         }
@@ -62,8 +64,9 @@ export async function GET(req: NextRequest) {
             !kind || kind === "audio" ? workflowStore().list<AudioResult>("audio:") : [] as AudioResult[],
         ]);
         const audioTitles = new Map(audios.map(audio => [audio.assetId, audio.voiceName || "Audio generado"]));
-        const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"));
+        const hiddenAssets = hiddenWorkflowAssetIds(await workflowStore().list<WorkflowRun>("run:"), assets);
         for (const asset of assets) {
+            if (!inMediaFolder(hiddenAssets.has(asset.id), folder)) continue;
             if (asset.kind !== "image" && asset.kind !== "video" && asset.kind !== "audio") continue;
             if (kind && kind !== asset.kind) continue;
             resources.push({

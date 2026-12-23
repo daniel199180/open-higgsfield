@@ -1,3 +1,4 @@
+import { inMediaFolder } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, limitRequest, readLimitedBody, securityError } from "@/lib/api-security";
@@ -86,7 +87,7 @@ export async function GET(req: NextRequest) {
                     companyId,
                     channel,
                 };
-            }),
+            }).filter(row => inMediaFolder(row.hidden, query.get("folder"))),
         });
     } catch (e) {
         return failure(e);

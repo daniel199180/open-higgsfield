@@ -7,7 +7,7 @@ import { deletePersistedTask, loadPersistedTasks, persistTasks } from "@/lib/dat
 
 const TASKS_FILE = path.join(STORAGE_ROOT, "tasks_history.json");
 
-type TaskEntry = AnyTask & { events: NonNullable<AnyTask["events"]>; _done: boolean };
+export type TaskEntry = AnyTask & { events: NonNullable<AnyTask["events"]>; _done: boolean };
 
 // Use global to ensure a single shared instance across Next.js route-handler bundles,
 // which each compile shared modules independently in development.
@@ -33,8 +33,8 @@ function buildLocalImageUrls(taskId: string, resultPaths?: string[]): string[] {
     return resultPaths.map((file, i) => file ? `/api/download/${taskId}?index=${i}` : "");
 }
 
-function buildSnapshot(): AnyTask[] {
-    return [...memStore.values()].map((t) => {
+function buildSnapshot(store = memStore): AnyTask[] {
+    return [...store.values()].map((t) => {
         const out: Record<string, unknown> = {};
         for (const k of SAVE_FIELDS) {
             if (k in t) out[k] = (t as unknown as Record<string, unknown>)[k];
@@ -155,13 +155,43 @@ export function setTask(task: AnyTask & { events: NonNullable<AnyTask["events"]>
     memStore.set(task.task_id, task);
 }
 
-export async function deleteTask(taskId: string) {
-    memStore.delete(taskId);
-    await enqueueWrite(async () => {
-        await Promise.all([
-            deletePersistedTask(taskId),
-            saveTasksToFile(buildSnapshot()),
-        ]);
+// Deletions require acknowledgement from every configured store. A failed
+// write must not look successful to the caller or race the next snapshot.
+async function commitChanges(changes: Map<string, TaskEntry | null>) {
+    const staged = new Map(memStore);
+    for (const [id, task] of changes) {
+        if (task) staged.set(id, task);
+        else staged.delete(id);
+    }
+    const snapshot = buildSnapshot(staged);
+    await persistTasks(snapshot.filter(task => changes.has(task.task_id)));
+    for (const [id, task] of changes) if (!task) await deletePersistedTask(id);
+    await saveTasksToFile(snapshot);
+    for (const [id, task] of changes) {
+        if (!task) memStore.delete(id);
+        else {
+            const current = memStore.get(id);
+            // A running poller holds its own reference to this object.
+            if (current && current.reuse_state !== task.reuse_state) current.reuse_state = task.reuse_state;
+            else memStore.set(id, task);
+        }
+    }
+}
+
+export async function deleteTask(taskId: string, imageIndex?: number) {
+    await initStore();
+    return enqueueWrite(async () => {
+        const task = memStore.get(taskId);
+        if (task?.media_type === "video" && imageIndex === undefined) {
+            await commitChanges(new Map([[taskId, null]]));
+            return;
+        }
+        const { deleteImageResults, ImageDeletionError } = await import("./image-deletion");
+        const { beginImageDeletion } = await import("./image-activity");
+        const release = beginImageDeletion(taskId);
+        if (!release) throw new ImageDeletionError("Esta imagen está en uso. Espera a que termine la edición.", 409);
+        try { await deleteImageResults(memStore, taskId, imageIndex, commitChanges); }
+        finally { release(); }
     });
 }
 

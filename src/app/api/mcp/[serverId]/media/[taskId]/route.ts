@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ serv
         return new NextResponse(data, { headers: {
             "Content-Type": String(mime.lookup(file) || "application/octet-stream"),
             "Content-Disposition": `inline; filename="${safeDownloadName(task, file)}"`,
-            "Cache-Control": "private, max-age=300",
+            "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         } });
     } catch { return NextResponse.json({ error: "Archivo no encontrado." }, { status: 404 }); }

@@ -1,3 +1,4 @@
+import { acquireImageSources } from "@/lib/image-activity";
 import { inMediaFolder, isOpenUncensoredTask } from "@/lib/media-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
     } catch (error) { return error instanceof z.ZodError ? NextResponse.json({ error: "Documento inválido." }, { status: 400, headers }) : securityError(error); }
 }
 export async function PUT(req: NextRequest) {
+    let release: (() => void) | null = null;
     const denied = await authorizeRequest(req); if (denied) return denied;
     try {
         if (!req.headers.get("content-type")?.startsWith("application/json")) throw new Error("ERR_INVALID_BODY");
@@ -38,6 +40,8 @@ export async function PUT(req: NextRequest) {
         const input = inputSchema.parse(value);
         await initStore();
         const taskIds = new Set([input.sourceTaskId, ...input.history.entries.flatMap(entry => [entry.snapshot.taskId, entry.snapshot.layerTaskId]).filter(Boolean)]);
+        release = await acquireImageSources(taskIds);
+        if (!release) return NextResponse.json({ error: "La imagen se está eliminando." }, { status: 409 });
         for (const taskId of taskIds) {
             const task = getTask(taskId);
             if (!task || task.media_type !== "image" || task.status !== "COMPLETED") return NextResponse.json({ error: "Una imagen del documento ya no está disponible." }, { status: 400, headers });
@@ -51,5 +55,5 @@ export async function PUT(req: NextRequest) {
         });
         if (!result) return NextResponse.json({ error: "Esta edición cambió en otra pestaña. No se sobrescribió: recarga para abrir la versión guardada." }, { status: 409, headers });
         return NextResponse.json({ revision: result.revision, updatedAt: result.updatedAt }, { headers });
-    } catch (error) { return error instanceof z.ZodError ? NextResponse.json({ error: "El documento supera los límites o contiene datos inválidos. Conserva esta pestaña abierta." }, { status: 400, headers }) : securityError(error); }
+    } catch (error) { return error instanceof z.ZodError ? NextResponse.json({ error: "El documento supera los límites o contiene datos inválidos. Conserva esta pestaña abierta." }, { status: 400, headers }) : securityError(error); } finally { release?.(); }
 }

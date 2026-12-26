@@ -79,3 +79,6 @@ provider-connections.enc.json
 /.claude/
 /.cursor/
 /.github/instructions/
+
+# Private deployment audits
+/output/private/

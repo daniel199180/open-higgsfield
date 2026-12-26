@@ -10,7 +10,7 @@ import type { GalleryResource, GalleryResourceKind } from "@/app/api/gallery/res
 
 const pageSize = 12;
 
-async function loadResources(url: string): Promise<{ resources: GalleryResource[]; total: number }> {
+export async function loadResources(url: string): Promise<{ resources: GalleryResource[]; total: number }> {
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) throw new Error("No se pudo cargar la galería.");
     return response.json();
@@ -37,11 +37,13 @@ interface GalleryResourcePickerProps {
 }
 
 export function GalleryResourcePicker({ kind, onPick, disabled, selected }: GalleryResourcePickerProps) {
+    const [photos, setPhotos] = useState(false);
     const [special, setSpecial] = useState(false);
     const [input, setInput] = useState("");
     const [query, setQuery] = useState("");
     const [offset, setOffset] = useState(0);
     const params = new URLSearchParams({ kind, q: query, limit: String(pageSize), offset: String(offset) });
+    if (photos && kind === "image") params.set("source", "uploads");
     if (special) params.set("folder", OPEN_UNCENSORED);
     const { data, isLoading, error, mutate } = useSWR(`/api/gallery/resources?${params}`, loadResources, {
         revalidateOnFocus: false, shouldRetryOnError: false,
@@ -67,11 +69,14 @@ export function GalleryResourcePicker({ kind, onPick, disabled, selected }: Gall
                 <h3 className="flex items-center gap-2 font-semibold"><Images size={17} className="text-white/65" />Galería</h3>
                 <label className="flex min-w-0 max-w-52 items-center gap-2 rounded-xl border border-white/10 bg-black/25 px-3 focus-within:border-white/40">
                     <Search size={15} className="shrink-0 text-white/45" />
-                    <input type="search" value={input} onChange={event => setInput(event.target.value)} aria-label="Buscar en galería"
+                    <input type="search" maxLength={160} value={input} onChange={event => setInput(event.target.value)} aria-label="Buscar en galería"
                         placeholder="Buscar…" className="min-w-0 bg-transparent py-2 text-xs outline-none placeholder:text-white/45" />
                 </label>
             </div>
-            <div className="mb-3"><MediaFolderButton open={special} onChange={open => { setSpecial(open); setOffset(0); }} /></div>
+            <div className="mb-3 flex flex-wrap gap-2">
+                {kind === "image" && <button type="button" aria-pressed={photos} onClick={() => { setPhotos(!photos); setOffset(0); }}
+                    className="min-h-10 rounded-xl border border-white/10 px-3 text-xs font-semibold text-white/75 aria-pressed:border-brand/50 aria-pressed:bg-brand/10 aria-pressed:text-brand">Fotos subidas</button>}
+                <MediaFolderButton open={special} onChange={open => { setSpecial(open); setOffset(0); }} /></div>
             {isLoading ? <div role="status" className="grid min-h-44 place-items-center text-white/50"><Loader2 size={22} className="animate-spin" /><span className="sr-only">Cargando galería</span></div>
                 : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-amber-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
                 : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>

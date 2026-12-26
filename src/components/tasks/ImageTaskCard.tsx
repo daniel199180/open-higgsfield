@@ -108,7 +108,7 @@ export function ImageTaskCard({ task, onDelete, onReuse, onLightbox }: ImageTask
       {images.length > 0 && (
         <div className="px-4 pb-3">
           <div className={`grid gap-1.5 ${images.length === 1 ? "grid-cols-1" : images.length === 2 ? "grid-cols-2" : "grid-cols-2"}`}>
-            {images.map((url, idx) => (
+            {images.map((url, idx) => url && (
               <div
                 key={idx}
                 className="relative group cursor-pointer rounded-lg overflow-hidden aspect-square bg-muted"

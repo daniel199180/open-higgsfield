@@ -49,7 +49,7 @@ export function StudioNavigation({ workspace, onSelect, expanded, onToggle, bott
     { id: "chat" as const, label: "Chat IA", description: "Ideas, textos y asistente creativo", icon: Bot },
     { id: "posts" as const, label: "Posteos", description: "Crear, revisar y aprobar publicaciones", icon: PanelsTopLeft },
     { id: "editor" as const, label: "Editar imágenes", description: "Galería, retoques e historial", icon: Images },
-    { id: "companies" as const, label: "Empresas", description: "Carpetas y biblioteca de generaciones", icon: Folder },
+    { id: "companies" as const, label: "Empresas", description: "Carpetas, generaciones y fotos subidas", icon: Folder },
     { id: "usage" as const, label: "Consumo", description: "Tokens, solicitudes y dólares", icon: CircleDollarSign },
     { id: "app" as const, label: "Instalar y actualizar", description: "App para iPhone y otros dispositivos", icon: Smartphone },
     { id: "apis" as const, label: "APIs", description: "Conexiones y credenciales", icon: Settings2 },

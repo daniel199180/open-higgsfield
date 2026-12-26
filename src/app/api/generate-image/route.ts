@@ -60,7 +60,9 @@ async function generate(req: NextRequest) {
   let prompt = String(form.get("prompt") ?? "").trim();
   const chat = await generationChatInput(form, "image", [...imageCaps.media_slots, ...(getEditVariant(imageCaps)?.slots ?? [])]);
   if (chat instanceof NextResponse) return chat;
-  const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"));
+  const brief = form.get("post_brief");
+  const originalPrompt = form.get("post_background") === "1" && typeof brief === "string"
+    ? brief.trim().slice(0, 10000) : originalGenerationPrompt(prompt, form.get("original_prompt"));
   let brand: BrandSystem | undefined;
   let character: CharacterSnapshot | undefined;
   let companyId: string | undefined;
@@ -161,7 +163,7 @@ async function generate(req: NextRequest) {
   ];
 
   try {
-  for (const slotId of allSlotIds) {
+  for (const slotId of new Set(allSlotIds)) {
     const files: File[] = [];
     const formEntries = form.getAll(`slot_${slotId}`);
     for (const entry of formEntries) {
@@ -171,7 +173,7 @@ async function generate(req: NextRequest) {
 
     const slot = caps.media_slots.find((s) => s.id === slotId);
     const converted: string[] = [];
-    for (const file of files) {
+    for (const file of slot && !slot.multiple ? files.slice(0, 1) : files) {
       const normalized = await normalizeImageReference(Buffer.from(await file.arrayBuffer()));
       const localUrl = await saveInputLocally(normalized.data, normalized.extension);
       slotLocalUrls[slotId] = [...(slotLocalUrls[slotId] ?? []), localUrl];

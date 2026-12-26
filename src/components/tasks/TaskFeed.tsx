@@ -36,10 +36,15 @@ export function TaskFeed({ mode, onReuse }: TaskFeedProps) {
   }, []);
 
   const closeLightbox = useCallback(() => setLightbox(null), []);
-  const nextImage = useCallback(() =>
-    setLightbox((lb) => lb ? { ...lb, index: (lb.index + 1) % lb.images.length } : null), []);
-  const prevImage = useCallback(() =>
-    setLightbox((lb) => lb ? { ...lb, index: (lb.index - 1 + lb.images.length) % lb.images.length } : null), []);
+  const stepImage = (delta: number) => setLightbox(lb => {
+    if (!lb) return null;
+    const available = lb.images.flatMap((url, i) => url ? [i] : []);
+    if (!available.length) return null;
+    const index = available[(available.indexOf(lb.index) + delta + available.length) % available.length];
+    return { ...lb, index };
+  });
+  const nextImage = () => stepImage(1);
+  const prevImage = () => stepImage(-1);
 
   const tasks = mode === "video" ? videoTasks : imageTasks;
   const isEmpty = tasks.length === 0;

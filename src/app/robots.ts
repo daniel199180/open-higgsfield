@@ -1,9 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-    return {
-        rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-        sitemap: "https://openhiggs.techbe.me/sitemap.xml",
-        host: "https://openhiggs.techbe.me",
-    };
+    // Crawlers must be able to see noindex on the public entry page.
+    // Private media still requires a session or a valid expiring signature.
+    return { rules: { userAgent: "*", disallow: "/api/" } };
 }

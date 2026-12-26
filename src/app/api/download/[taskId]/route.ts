@@ -102,9 +102,7 @@ export async function GET(
     }
     if (paths.length > 1) {
       // Return JSON list of download URLs for multi-image
-      const urls = paths.map(
-        (_p, i) => `/api/download/${taskId}?index=${i}`
-      );
+      const urls = paths.flatMap((file, i) => file ? [`/api/download/${taskId}?index=${i}`] : []);
       return NextResponse.json({ urls });
     }
     return NextResponse.json({ error: "No images found" }, { status: 404 });

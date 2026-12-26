@@ -112,6 +112,7 @@ async function generate(req: NextRequest) {
 
   // ── Process media uploads ────────────────────────────────────────────────
   const images: Record<string, string> = {};
+  const slotLocalUrls: Record<string, string[]> = {};
   const referenceImageUrls: string[] = [];
   let videoUrl: string | undefined;
   let audioUrl: string | undefined;
@@ -152,6 +153,7 @@ async function generate(req: NextRequest) {
           const buf = Buffer.from(await entry.file.arrayBuffer());
           if (slot.kind === "image") {
             const result = await processImageUpload(buf);
+            (slotLocalUrls[slot.id] ??= []).push(result.localUrl);
             url = result.remoteUrl;
           } else {
             const mimeType = entry.file.type || (slot.kind === "video" ? "video/mp4" : "application/octet-stream");
@@ -274,7 +276,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params: canonicalParams,
       media,
-      reuseState: { ...chat, settings, original_prompt: originalPrompt },
+      reuseState: { ...chat, settings, slotLocalUrls, original_prompt: originalPrompt },
     });
     return NextResponse.json({ task_id: taskId });
   } catch (err) {

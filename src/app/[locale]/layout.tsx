@@ -25,29 +25,11 @@ export const metadata: Metadata = {
         template: "%s | OpenCreativity",
     },
     description: "Estudio de código abierto para generar imágenes y videos con IA usando Freepik, Gemini, Vertex AI y Vercel AI Gateway.",
-    keywords: ["generador de imágenes con IA", "generador de videos con IA", "estudio de código abierto", "OpenCreativity", "Gemini", "Veo", "Vertex AI", "Vercel AI Gateway", "Freepik", "Flux", "Kling"],
+    applicationName: "OpenCreativity",
     authors: [{ name: "TechBe", url: "https://techbe.me" }],
     creator: "TechBe",
-    applicationName: "OpenCreativity",
-    alternates: {
-        canonical: "/es",
-        languages: {
-            es: "/es",
-        },
-    },
-    openGraph: {
-        type: "website",
-        url: "/es",
-        siteName: "OpenCreativity",
-        title: "OpenCreativity",
-        description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
-        images: [{ url: "/opencreativity.png", width: 1200, height: 630, alt: "Estudio de imágenes y videos con IA de OpenCreativity" }],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "OpenCreativity",
-        description: "Genera imágenes y videos con distintos proveedores de IA desde un solo estudio.",
-        images: ["/opencreativity.png"],
+    robots: {
+        index: false, follow: false, noarchive: true, nosnippet: true, noimageindex: true,
     },
     appleWebApp: { capable: true, title: "OpenCreativity", statusBarStyle: "black" },
     icons: { icon: "/opencreativity.svg", apple: { url: "/app-180.png", sizes: "180x180", type: "image/png" } },

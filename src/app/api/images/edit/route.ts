@@ -1,3 +1,4 @@
+import { acquireImageSources } from "@/lib/image-activity";
 import sharp from "sharp";
 import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { NextRequest, NextResponse } from "next/server";
@@ -13,7 +14,7 @@ import { finishOutpaint, makeOutpaintGuide } from "@/lib/image-outpaint-server";
 import { authorizeRequest, securityError } from "@/lib/api-security";
 import { publicErrorMessage } from "@/lib/public-error";
 import { getTask, saveTasks } from "@/lib/task-store";
-import { saveDownload } from "@/lib/upload";
+import { saveDownload, saveInputLocally } from "@/lib/upload";
 import type { ModelCapabilities } from "@/models/capabilities/types";
 import { getCatalog, openAIImageCapabilities } from "@/providers/catalog";
 import { providerFetch } from "@/providers/secure-fetch";
@@ -155,6 +156,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) { return generationEndpoint(req, editImage); }
 
 async function editImage(req: NextRequest) {
+    let release: (() => void) | null = null;
     try {
         const form = await req.formData();
         const prompt = oneText(form, "prompt", 3000).trim();
@@ -196,6 +198,8 @@ async function editImage(req: NextRequest) {
         const sourceIndex = oneText(form, "sourceIndex", 2);
         if (!!uploaded === !!sourceTaskId) throw new ImageEditInputError("Selecciona una imagen de la galería o sube una imagen.");
         if (uploaded && uploaded.size > 20 * 1024 * 1024) throw new ImageEditInputError("La imagen supera 20 MB.", 413);
+        release = await acquireImageSources(sourceTaskId ? [sourceTaskId] : []);
+        if (!release) return NextResponse.json({ error: "La imagen se está eliminando." }, { status: 409 });
         const taskSource = sourceTaskId ? await taskImageForEdit(sourceTaskId, Number(sourceIndex)) : null;
         const source = await normalizeImageEditInput(taskSource?.image ?? Buffer.from(await uploaded!.arrayBuffer()));
         const maskFile = optionalFile(form, "mask");
@@ -286,6 +290,7 @@ async function editImage(req: NextRequest) {
                 edit_instruction: prompt || (expanding ? "Expandir bordes" : ""),
                 edit_comments: comments,
                 edit_has_reference: !!reference,
+                ...(reference ? { slotLocalUrls: { reference: [await saveInputLocally(reference.png, ".png")] } } : {}),
                 ...(outpaintPlan ? { edit_expand_ratio: effectiveAspectRatio, edit_expand_padding: padding, edit_expand_size: { width: outpaintPlan.target.width, height: outpaintPlan.target.height }, edit_expand_preserve_original: preserveOriginal } : {}),
             },
         });
@@ -326,5 +331,5 @@ async function editImage(req: NextRequest) {
         if (messages[code]) return NextResponse.json({ error: messages[code][1] }, { status: messages[code][0] });
         if (code.startsWith("ERR_OPENROUTER_") || code.startsWith("ERR_OPENAI_") || code.startsWith("ERR_HIGGSFIELD_") || code.startsWith("ERR_API_MARKET_") || code.startsWith("ERR_APIMART_") || code === "ERR_NO_IMAGE_GENERATED") return NextResponse.json({ error: `El proveedor seleccionado no pudo editar la imagen (${code}). Revisa la conexión y el consumo antes de reintentar.` }, { status: 502 });
         return securityError(error);
-    }
+    } finally { release?.(); }
 }

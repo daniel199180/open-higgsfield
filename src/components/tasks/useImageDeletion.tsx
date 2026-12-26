@@ -32,7 +32,11 @@ export function useImageDeletion() {
         const query = target.index === undefined ? "" : `?index=${target.index}`;
         try {
             const response = await fetch(`/api/image-tasks/${encodeURIComponent(target.taskId)}${query}`, { method: "DELETE" });
-            if (!response.ok) throw new Error();
+            if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                setError(body.error || "No se pudo eliminar. Inténtalo de nuevo.");
+                return;
+            }
             setTarget(null);
             target.onDeleted?.();
             void revalidateImageTasks();
@@ -50,7 +54,7 @@ export function useImageDeletion() {
             <span className="grid size-11 place-items-center rounded-xl bg-brand/10 text-brand"><Trash2 size={21} /></span>
             <DialogTitle>{target?.index === undefined ? "¿Eliminar esta generación?" : "¿Eliminar esta imagen?"}</DialogTitle>
             <DialogDescription className="leading-6 text-white/70">
-                Esta acción no se puede deshacer. Las ediciones que usan esta imagen podrían dejar de funcionar.
+                El borrado es definitivo. Se conservarán las fotos subidas y las referencias que necesiten otras generaciones o ediciones guardadas.
             </DialogDescription>
             {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
             <div className="flex justify-end gap-2">

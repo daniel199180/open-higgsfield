@@ -190,10 +190,14 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
         images: input.input_image_url && firstImageSlot ? { [firstImageSlot.id]: input.input_image_url } : undefined,
         reference_images: [...(!firstImageSlot && input.input_image_url ? [input.input_image_url] : []), ...(input.reference_image_urls ?? [])],
     };
-    try { await applyLibrary(server,input,capability,params,media,mediaType==="video"); }
+    const slotLocalUrls: Record<string, string[]> = {};
+    try { await applyLibrary(server, input, capability, params, media, mediaType === "video", slotLocalUrls); }
     catch { return textResult("Revisa los identificadores, el límite de texto y las referencias admitidas por el modelo. No se solicitó la generación.",true); }
     try {
-        const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: { mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id } });
+        const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: {
+            mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id,
+            original_prompt: input.prompt, slotLocalUrls, external_references: !!(input.input_image_url || input.reference_image_urls?.length),
+        } });
         return textResult({ task_id: taskId, model: modelId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
     } catch (error) { return textResult(publicErrorMessage(error), true); }
 }
@@ -206,7 +210,7 @@ async function getGeneration(req: NextRequest, server: McpServerConfig, raw: unk
     if (!task || !taskBelongsToServer(task, server.id)) return textResult("Generación no encontrada en este MCP.", true);
     const status = task.status ?? task.freepik_status ?? "IN_PROGRESS";
     const paths = status === "COMPLETED" ? taskMediaPaths(task) : [];
-    const files = paths.map((_, index) => signedMediaUrl(req, server, task.task_id, index));
+    const files = paths.flatMap((file, index) => file ? [signedMediaUrl(req, server, task.task_id, index)] : []);
     const summary = { task_id: task.task_id, media_type: task.media_type, status: status.toLowerCase(), files, error: task.error_message };
     if (status === "COMPLETED" && task.media_type === "image") {
         const previews = await imagePreviewContent(paths);

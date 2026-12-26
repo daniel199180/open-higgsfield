@@ -38,5 +38,5 @@ export function useImageTasks(enabled = true, { limit, gallery, folder, editorSo
 }
 
 export function revalidateImageTasks() {
-  return globalMutate((key) => typeof key === "string" && (key === "/api/image-tasks" || key.startsWith("/api/image-tasks?")));
+  return globalMutate((key) => typeof key === "string" && (key === "/api/image-tasks" || key.startsWith("/api/image-tasks?") || key.startsWith("/api/image-tasks/")));
 }

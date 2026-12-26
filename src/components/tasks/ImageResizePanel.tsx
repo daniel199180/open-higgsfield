@@ -1,5 +1,8 @@
 "use client";
 
+import useSWR from "swr";
+import type { ImageDetails } from "@/lib/image-details";
+import { ImageDetailsPanel } from "./ImageDetailsPanel";
 import { ModelDialog, namedModels } from "@/components/command-bar/ModelDialog";
 
 /* eslint-disable @next/next/no-img-element -- authenticated local preview */
@@ -46,6 +49,14 @@ function adaptationPrompt(sourcePrompt: string, ratio: string): string {
 }
 
 export function ImageResizePanel({ panel, sourceTaskId, sourceIndex, sourceModelId, prompt }: ImageResizePanelProps) {
+  const { data: details, error: detailsError } = useSWR<ImageDetails, Error>(
+    panel === "details" || panel === "formats" ? `/api/image-tasks/${encodeURIComponent(sourceTaskId)}` : null,
+    async (url: string) => {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error("No se pudo cargar el detalle.");
+      return response.json();
+    }, { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
   const [backgroundModels, setBackgroundModels] = useState<Array<{ id: string; name: string }>>([]);
   const [backgroundModelId, setBackgroundModelId] = useState("");
   const [backgroundMessage, setBackgroundMessage] = useState("");
@@ -142,6 +153,7 @@ export function ImageResizePanel({ panel, sourceTaskId, sourceIndex, sourceModel
         setProgress(`Enviando ${ratio} (${position + 1}/${prompts.length})…`);
         const body = new FormData();
         body.append("prompt", text);
+        body.append("original_prompt", details?.original ?? "");
         body.append("model_id", model.id);
         body.append("size_aspect", ratio);
         body.append("size_resolution", model.size_ui?.default_resolution
@@ -178,10 +190,7 @@ export function ImageResizePanel({ panel, sourceTaskId, sourceIndex, sourceModel
       {panel === "details" && <section>
         <h2 className="text-xs font-semibold text-white/65">Modelo usado</h2>
         <p className="mt-1 text-sm font-semibold">{sourceModelName}</p>
-        <h2 className="mt-5 text-xs font-semibold text-white/65">Prompt de esta imagen</h2>
-        <p className="mt-2 rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm leading-relaxed whitespace-pre-wrap text-white/85">
-          {prompt || "Esta imagen no tiene un prompt guardado."}
-        </p>
+        <ImageDetailsPanel data={details} error={detailsError} prompt={prompt} />
       </section>}
 
       {panel === "background" && <section>

@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
       return task.task_id === root || task.reuse_state?.edit_root_task_id === root
         || task.reuse_state?.layer_source_task_id === source;
     }
+    if (task.reuse_state?.preserved_reference) return false;
     return inMediaFolder(isOpenUncensoredTask(task), folder);
   });
   const requestedLimit = params.get("limit");

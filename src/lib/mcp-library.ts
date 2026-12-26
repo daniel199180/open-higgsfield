@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { workflowStore } from "@/workflows/store";
+import { saveInputLocally } from "@/lib/upload";
 import { saveAsset } from "@/workflows/assets";
 import { importGalleryImage } from "@/workflows/gallery-import";
 import { downloadPublicMedia } from "./media-download";
@@ -190,6 +191,7 @@ export async function applyLibrary(
   params: CanonicalParams,
   media: CanonicalMediaInputs,
   video: boolean,
+  slotLocalUrls?: Record<string, string[]>,
 ) {
   if (!input.character_id && !input.design_system_id) return;
   const form = new FormData();
@@ -242,6 +244,7 @@ export async function applyLibrary(
         normalized.mimeType,
         cap.provider_model_id,
       );
+      if (slotLocalUrls) (slotLocalUrls[slot.id] ??= []).push(await saveInputLocally(normalized.data, normalized.extension));
       converted.push(url);
     }
     if (video) (media.reference_images ??= []).push(...converted);

@@ -110,6 +110,7 @@ async function submitImage(req: NextRequest, post: Post, brand?: BrandSystem) {
     form.set("size_aspect", d.ratio);
     form.set("field_values", JSON.stringify({ n: 1 }));
     form.set("post_background", "1");
+    form.set("post_brief", d.brief);
     form.set("reference_purpose", "promotional");
     if (d.brandId) form.set("brand_id", d.brandId);
     if (d.companyId) form.set("company_id", d.companyId);

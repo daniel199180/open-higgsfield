@@ -1,36 +1,32 @@
-import { requireAdminRequest } from "@/lib/api-security";
+import { imageDetails } from "@/lib/image-details";
+import { authorizeRequest } from "@/lib/api-security";
 import { NextRequest, NextResponse } from "next/server";
-import { getTask, deleteTask, initStore, saveTasks } from "@/lib/task-store";
-import { DOWNLOADS_IMAGES_DIR } from "@/lib/upload";
-import path from "node:path";
-import fs from "node:fs/promises";
+import { getTask, deleteTask, initStore } from "@/lib/task-store";
+import { ImageDeletionError } from "@/lib/image-deletion";
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ taskId: string }> }
-) {
-    const denied = await requireAdminRequest(); if (denied) return denied;
+export async function GET(req: NextRequest, { params }: { params: Promise<{ taskId: string }> }) {
+  const denied = await authorizeRequest(req); if (denied) return denied;
+  await initStore();
+  const task = getTask((await params).taskId);
+  if (task?.media_type !== "image") return NextResponse.json({ error: "Imagen no encontrada." }, { status: 404 });
+  return NextResponse.json(imageDetails(task), { headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ taskId: string }> }) {
+  const denied = await authorizeRequest(req); if (denied) return denied;
   const { taskId } = await params;
   await initStore();
   const task = getTask(taskId);
-  if (!task || task.media_type !== "image") {
-    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  if (task?.media_type !== "image") return NextResponse.json({ error: "Imagen no encontrada." }, { status: 404 });
+  const raw = req.nextUrl.searchParams.get("index");
+  if (raw !== null && (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)))) {
+    return NextResponse.json({ error: "Índice inválido." }, { status: 400 });
   }
-  const indexParam = req.nextUrl.searchParams.get("index");
-  if (indexParam !== null) {
-    const index = Number(indexParam);
-    if (!/^\d+$/.test(indexParam) || !Number.isSafeInteger(index) || index >= Math.max(task.result_paths?.length ?? 0, task.result_urls?.length ?? 0) || (!task.result_paths?.[index] && !task.result_urls?.[index])) return NextResponse.json({ error: "Imagen no encontrada." }, { status: 404 });
-    const imagePath = task.result_paths?.[index];
-    if (imagePath) {
-      const resolved = path.resolve(imagePath);
-      if (path.dirname(resolved) !== path.resolve(DOWNLOADS_IMAGES_DIR)) return NextResponse.json({ error: "No se pudo eliminar el archivo." }, { status: 400 });
-      try { await fs.unlink(resolved); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return NextResponse.json({ error: "No se pudo eliminar el archivo." }, { status: 500 }); }
-    }
-    if (task.result_paths) task.result_paths[index] = "";
-    if (task.result_urls) task.result_urls[index] = "";
-    await saveTasks();
+  try {
+    await deleteTask(taskId, raw === null ? undefined : Number(raw));
     return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof ImageDeletionError) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "No se pudo confirmar el borrado. Vuelve a intentarlo." }, { status: 500 });
   }
-  await deleteTask(taskId);
-  return NextResponse.json({ ok: true });
 }

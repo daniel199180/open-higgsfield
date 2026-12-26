@@ -1,5 +1,6 @@
 import { notifyCompleted } from "./push-notifications";
 import "server-only";
+import { acquireImageSources } from "./image-activity";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -555,17 +556,21 @@ export async function recoverLayerDecomposition(id: string) {
     const active = recoveries.get(id); if (active) return active;
     const recovery = (async () => {
         const job = await readLayerJob(id);
-        const source = await sourceData(job.sourceTaskId, job.sourceIndex);
-        const existing = [...getStore().values()].find(task => task.provider_task_id === job.providerTaskId && task.reuse_state?.edit_mode === "layer-decomposition" && task.status === "COMPLETED") as ImageTask | undefined;
-        if (existing) return { taskId: existing.task_id, imageUrl: `/api/download/${existing.task_id}?index=0`, layers: (existing.reuse_state?.layer_set as ImageLayerSet).layers };
-        let parsed = job.response ? parseLayerDecomposition(job.response, source.width, source.height, job.model) : null;
-        if (!job.response) {
-            const connection = await getConnectionForProvider("apimart", job.connectionId);
-            if (!connection) throw new ImageLayerError("Activa la conexión APIMart para consultar la tarea existente.");
-            parsed = await poll(connection, job.providerTaskId, source.width, source.height, response => saveLayerJob(job.providerTaskId, { ...job, response }), job.model);
-        }
-        if (!parsed) throw new ImageLayerError("La respuesta guardada no contiene capas recuperables.", 422);
-        return finishLayerDecomposition(source, job.sourceTaskId, job.sourceIndex, job.prompt ?? "Recuperar capas", job.connectionId ?? "env:apimart", parsed, job.providerTaskId, job.model);
+        const release = await acquireImageSources([job.sourceTaskId]);
+        if (!release) throw new ImageLayerError("La imagen se está eliminando.", 409);
+        try {
+            const source = await sourceData(job.sourceTaskId, job.sourceIndex);
+            const existing = [...getStore().values()].find(task => task.provider_task_id === job.providerTaskId && task.reuse_state?.edit_mode === "layer-decomposition" && task.status === "COMPLETED") as ImageTask | undefined;
+            if (existing) return { taskId: existing.task_id, imageUrl: `/api/download/${existing.task_id}?index=0`, layers: (existing.reuse_state?.layer_set as ImageLayerSet).layers };
+            let parsed = job.response ? parseLayerDecomposition(job.response, source.width, source.height, job.model) : null;
+            if (!job.response) {
+                const connection = await getConnectionForProvider("apimart", job.connectionId);
+                if (!connection) throw new ImageLayerError("Activa la conexión APIMart para consultar la tarea existente.");
+                parsed = await poll(connection, job.providerTaskId, source.width, source.height, response => saveLayerJob(job.providerTaskId, { ...job, response }), job.model);
+            }
+            if (!parsed) throw new ImageLayerError("La respuesta guardada no contiene capas recuperables.", 422);
+            return await finishLayerDecomposition(source, job.sourceTaskId, job.sourceIndex, job.prompt ?? "Recuperar capas", job.connectionId ?? "env:apimart", parsed, job.providerTaskId, job.model);
+        } finally { release(); }
     })();
     recoveries.set(id, recovery);
     try { return await recovery; } finally { recoveries.delete(id); }

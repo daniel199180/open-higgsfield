@@ -44,7 +44,7 @@ function buildLibraryItems(
         if (isLayerTask(task) || task.reuse_state?.editor_internal || carouselTasks.has(task.task_id)) continue;
         const count = Math.max(task.result_paths?.length ?? 0, task.result_urls?.length ?? 0);
         for (let index = 0; index < Math.max(1, count); index++) { if (count && !task.result_paths?.[index] && !task.result_urls?.[index]) continue; all.push({
-            kind: "image", id: task.task_id, companyId: task.company_id,
+            kind: "image", id: task.task_id, imageIndex: index, companyId: task.company_id,
             title: task.prompt || "Imagen sin descripción", detail: task.model_id,
             date: Date.parse(task.created_at) || 0, status: task.status,
             preview: count ? `/api/download/${encodeURIComponent(task.task_id)}?index=${index}&preview=gallery` : undefined,

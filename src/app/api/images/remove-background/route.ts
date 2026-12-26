@@ -1,3 +1,4 @@
+import { acquireImageSources } from "@/lib/image-activity";
 import fs from "node:fs/promises";
 import sharp from "sharp";
 import { NextRequest, NextResponse } from "next/server";
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
 }
 
 async function removeBackground(req: NextRequest) {
+    let release: (() => void) | null = null;
     try {
         const input = requestSchema.parse(await readJsonBody(req));
         const connection = await getConnectionForProvider("openrouter");
@@ -99,6 +101,8 @@ async function removeBackground(req: NextRequest) {
         const modelId = `openrouter:image:${encodeURIComponent(connection.id)}:${encodeURIComponent(chosen.id)}`;
         const capability = await findCapability("image", modelId);
         if (!capability || capability.provider !== "openrouter" || capability.provider_model_id !== chosen.id) throw new WorkflowError("El modelo elegido ya no está disponible en OpenRouter.", 503);
+        release = await acquireImageSources(input.source.type === "task" ? [input.source.taskId] : []);
+        if (!release) return NextResponse.json({ error: "La imagen se está eliminando." }, { status: 409 });
         const original = await sourceImage(input.source);
         const sourceTask = input.source.type === "task" ? getTask(input.source.taskId) : null;
         const rootTaskId = sourceTask && typeof sourceTask.reuse_state?.edit_root_task_id === "string" ? sourceTask.reuse_state.edit_root_task_id : input.source.type === "task" ? input.source.taskId : "";
@@ -109,7 +113,11 @@ async function removeBackground(req: NextRequest) {
             mediaType: "image", modelId, capabilities: capability,
             params: { model_id: modelId, prompt, field_values: { background: "transparent", output_format: "png", quality: "high", n: 1 } },
             media: { images: { input_references: `data:image/png;base64,${original.toString("base64")}` } },
-            ...(rootTaskId ? { reuseState: { edit_root_task_id: rootTaskId, edit_root_index: rootIndex, edit_parent_task_id: input.source.type === "task" ? input.source.taskId : rootTaskId, edit_parent_index: input.source.type === "task" ? input.source.index : 0, edit_mode: "remove-background", edit_instruction: "Quitar fondo" } } : {}),
+            reuseState: input.source.type === "task" ? {
+                edit_root_task_id: rootTaskId, edit_root_index: rootIndex,
+                edit_parent_task_id: input.source.taskId, edit_parent_index: input.source.index,
+                edit_mode: "remove-background", edit_instruction: "Quitar fondo",
+            } : { source_asset_id: input.source.assetId, edit_mode: "remove-background" },
         });
         const task = getTask(taskId);
         if (task?.status !== "COMPLETED") throw new WorkflowError("OpenRouter no devolvió una imagen transparente válida. Revisa el consumo antes de reintentar.", 502);
@@ -122,5 +130,5 @@ async function removeBackground(req: NextRequest) {
         if (error instanceof OpenRouterBudgetError) return NextResponse.json({ error: messages.errors[error.code] }, { status: error.status });
         if (code.startsWith("ERR_OPENROUTER_")) return NextResponse.json({ error: `OpenRouter no pudo quitar el fondo (${code}). Revisa el consumo antes de reintentar.` }, { status: 502 });
         return securityError(error);
-    }
+    } finally { release?.(); }
 }

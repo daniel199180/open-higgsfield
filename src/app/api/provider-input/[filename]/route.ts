@@ -16,7 +16,7 @@ async function serve(req: NextRequest, { params }: { params: Promise<{ filename:
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
-            "X-Robots-Tag": "noindex, nofollow",
+            "X-Robots-Tag": "noindex, nofollow, noimageindex, noarchive, nosnippet",
         },
     });
 }

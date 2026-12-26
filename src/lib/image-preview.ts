@@ -42,3 +42,8 @@ export async function previewResponse(key: string, source: () => Promise<Buffer>
         "Cache-Control": "private, no-store",
     } });
 }
+
+// The bounded cache also holds previews keyed by hashes of inline images.
+export function clearImagePreviews() {
+    cache.clear();
+}

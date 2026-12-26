@@ -1,6 +1,8 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- authenticated generated media previews */
+import { UploadedPhotos } from "./UploadedPhotos";
+import { Lightbox } from "@/components/tasks/Lightbox";
 import { OPEN_UNCENSORED, OPEN_UNCENSORED_LABEL } from "@/lib/media-folder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Folder, FolderPlus, Search, ArrowLeft, Download, Pencil, Image as ImageIcon, Video } from "lucide-react";
@@ -11,6 +13,8 @@ const labels: Record<LibraryKind, string> = { image: "Imagen", video: "Video", c
 const empty: Catalog = { companies: [], items: [], page: { page: 1, pageSize: 15, total: 0, totalPages: 1 }, counts: { all: 0, unassigned: 0 } };
 
 export function CompanyLibrary({ onBack }: { onBack: () => void }) {
+    const [photos, setPhotos] = useState(false);
+    const [selected, setSelected] = useState<CompanyLibraryItem>();
     const [catalog, setCatalog] = useState<Catalog>(empty);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -73,6 +77,11 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
     return <main className="min-h-screen bg-black px-4 pb-20 pt-20 text-white sm:px-8">
         <div className="mx-auto max-w-7xl">
             <button type="button" onClick={onBack} className="mb-6 inline-flex items-center gap-2 text-sm text-white/65 hover:text-white"><ArrowLeft size={16} /> Volver al estudio</button>
+            <nav aria-label="Secciones de biblioteca" className="mb-6 flex gap-1 rounded-xl border border-white/10 bg-white/[.03] p-1 sm:w-fit">
+                {["Generaciones", "Fotos subidas"].map((label, i) => <button key={label} type="button" aria-pressed={photos === (i === 1)}
+                    onClick={() => setPhotos(i === 1)} className="min-h-10 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-white/65 aria-pressed:bg-brand/15 aria-pressed:text-brand">{label}</button>)}
+            </nav>
+            {photos ? <UploadedPhotos /> : <>
             <header className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><div className="mb-2 flex items-center gap-3 text-brand"><Folder size={25} /><span className="text-xs font-bold uppercase tracking-[.18em]">Biblioteca</span></div><h1 className="text-3xl font-semibold">Carpetas por empresa</h1><p className="mt-2 text-sm text-white/50">Busca y organiza imágenes, videos, carruseles, logos, audios y workflows anteriores.</p></div><form onSubmit={createCompany} className="flex w-full gap-2 sm:w-auto"><input aria-label="Nombre de la nueva empresa" value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Nombre de la empresa" className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#161616] px-3 py-2 text-sm outline-none focus:border-brand" /><button type="submit" disabled={!name.trim() || busy} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><FolderPlus size={16} /> Crear carpeta</button></form></header>
             {error && <p role="alert" className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">{error}</p>}
             <nav aria-label="Carpetas de empresas" className="mb-7 flex gap-2 overflow-x-auto pb-2">{[{ id: "all", name: "Todas" }, { id: OPEN_UNCENSORED, name: OPEN_UNCENSORED_LABEL }, ...catalog.companies.map(item => ({ id: item.id, name: item.name })), { id: "unassigned", name: "Sin empresa" }].map(entry => <div key={entry.id} className={`flex shrink-0 items-center rounded-xl border ${folder === entry.id ? "border-brand/65 bg-brand/15" : "border-white/10 bg-[#111]"}`}><button type="button" disabled={busy} aria-pressed={folder === entry.id} onClick={() => selectFolder(entry.id)} className="inline-flex items-center gap-2 px-3 py-2 text-sm"><Folder size={15} className="text-brand" />{entry.name}<span className="text-xs text-white/45">{catalog.counts[entry.id] ?? 0}</span></button>{catalog.companies.some(item => item.id === entry.id) && <button type="button" aria-label={`Renombrar ${entry.name}`} title="Renombrar" onClick={() => void renameCompany(catalog.companies.find(item => item.id === entry.id)!)} className="pr-3 text-white/45 hover:text-white"><Pencil size={13} /></button>}</div>)}</nav>
@@ -85,7 +94,9 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
                 return <article key={`${item.kind}:${item.id}:${index}`} className="overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
                     <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-[#080808]">
                         {isVideo && item.preview ? <video src={item.preview} muted playsInline preload="metadata" aria-label={item.title} className="h-full w-full object-contain" /> : item.preview ? <img loading="lazy" decoding="async" src={item.preview} alt={item.title} className="h-full w-full object-contain" /> : <Folder size={34} className="text-white/20" />}
-                        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm"><MediaIcon size={13} />{mediaLabel}</span>
+                        {item.kind === "image" && item.preview && <button type="button" aria-label="Ver detalles de la imagen" onClick={() => setSelected(item)}
+                            className="absolute inset-0 cursor-zoom-in rounded-xl hover:bg-white/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />}
+                        <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-sm"><MediaIcon size={13} />{mediaLabel}</span>
                     </div>
                     <div className="space-y-3 p-4">
                         <p className="line-clamp-3 min-h-[3.75rem] text-sm leading-5 text-white/85">{item.title}</p>
@@ -94,6 +105,10 @@ export function CompanyLibrary({ onBack }: { onBack: () => void }) {
                 </article>;
             })}</div>}
             {catalog.page.totalPages > 1 && <nav aria-label="Paginación de archivos" className="mt-8 flex items-center justify-center gap-3"><button type="button" disabled={page <= 1 || loading} onClick={() => setPage(current => current - 1)} className="rounded-xl border border-white/20 px-4 py-2 text-sm text-white disabled:opacity-40">Anterior</button><span className="text-xs text-white/55">Página {catalog.page.page} de {catalog.page.totalPages} · 15 por página</span><button type="button" disabled={page >= catalog.page.totalPages || loading} onClick={() => setPage(current => current + 1)} className="rounded-xl border border-white/20 px-4 py-2 text-sm text-white disabled:opacity-40">Siguiente</button></nav>}
+            {selected?.preview && <Lightbox images={[`/api/download/${encodeURIComponent(selected.id)}?index=${selected.imageIndex ?? 0}`]} index={0} sourceTaskId={selected.id}
+                sourceIndex={selected.imageIndex} prompt={selected.title} modelId={selected.detail}
+                onClose={() => setSelected(undefined)} onNext={() => {}} onPrev={() => {}} />}
+            </>}
         </div>
     </main>;
 }

@@ -92,6 +92,7 @@ export function CharacterStudio({ onBack }: { onBack: () => void }) {
         setBusy(true); setError(""); setProgress("Enviando retrato…");
         try {
             const body = new FormData();
+            body.append("original_prompt", "");
             body.append("prompt", `Crea un retrato de referencia nítido de un solo personaje, sin texto ni logos. Rasgos: ${draft.description}. ${draft.visualRules}. Fondo simple, rostro y vestuario visibles.`);
             body.append("model_id", selectedModel.id);
             body.append("size_aspect", "1:1");

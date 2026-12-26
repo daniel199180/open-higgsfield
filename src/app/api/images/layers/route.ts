@@ -1,3 +1,4 @@
+import { acquireImageSources } from "@/lib/image-activity";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeRequest, readJsonBody, securityError } from "@/lib/api-security";
@@ -49,8 +50,11 @@ export async function GET(req: NextRequest) {
 }
 
 async function handleRequest(req: NextRequest) {
+    let release: (() => void) | null = null;
     try {
         const input = requestSchema.parse(await readJsonBody(req));
+        release = await acquireImageSources("source" in input ? [input.source.taskId] : "layerTaskId" in input ? [input.layerTaskId] : []);
+        if (!release) return NextResponse.json({ error: "La imagen se está eliminando." }, { status: 409 });
         if (input.operation === "recover") return NextResponse.json(await recoverLayerDecomposition(input.jobId), { status: 201, headers: { "Cache-Control": "private, no-store" } });
         if (input.operation === "decompose") {
             const result = await decomposeImage(input.source.taskId, input.source.index, input.prompt?.trim() ?? "", input.size ?? "auto", input.model, input.count);
@@ -70,5 +74,5 @@ async function handleRequest(req: NextRequest) {
         if (error instanceof ImageLayerError) return NextResponse.json({ error: error.message }, { status: error.status });
         if (error instanceof z.ZodError) return NextResponse.json({ error: "Revisa la imagen, la capa y las opciones enviadas." }, { status: 400 });
         return securityError(error);
-    }
+    } finally { release?.(); }
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeRequest, limitRequest, readLimitedBody } from "@/lib/api-security";
-import { saveAsset } from "@/workflows/assets";
+import { saveUploadedPhoto } from "@/workflows/assets";
 import { WorkflowError } from "@/workflows/types";
 import { workflowError } from "@/workflows/http";
 import { importGalleryImage } from "@/workflows/gallery-import";
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ asset: await importGalleryImage(input.galleryImageId) }, { status: 201 });
         }
         if (!/^image\/(png|jpeg|webp|avif)$/.test(req.headers.get("content-type") ?? "")) throw new WorkflowError("Sube una imagen PNG, JPEG, WebP o AVIF.");
-        const asset = await saveAsset(Buffer.from(await readLimitedBody(req, 20 * 1024 * 1024)), "image");
+        const asset = await saveUploadedPhoto(Buffer.from(await readLimitedBody(req, 20 * 1024 * 1024)));
         return NextResponse.json({ asset }, { status: 201 });
     } catch (error) { return workflowError(error); }
 }

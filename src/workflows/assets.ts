@@ -10,7 +10,15 @@ import type { GeneratedAsset } from "@/providers/types";
 import { workflowStore, WORKFLOW_DIR } from "./store";
 import { WorkflowError, type Asset } from "./types";
 
-export async function saveAsset(data: Buffer, kind: "image" | "video", mime?: string, provider?: string): Promise<Asset> {
+export function saveUploadedPhoto(data: Buffer): Promise<Asset> {
+    return storeAsset(data, "image", undefined, undefined, true);
+}
+
+export function saveAsset(data: Buffer, kind: "image" | "video", mime?: string, provider?: string): Promise<Asset> {
+    return storeAsset(data, kind, mime, provider, false);
+}
+
+async function storeAsset(data: Buffer, kind: "image" | "video", mime: string | undefined, provider: string | undefined, uploaded: boolean): Promise<Asset> {
     if (!data.length || data.length > (kind === "image" ? 20 : 128) * 1024 * 1024) throw new WorkflowError("Archivo vacío o demasiado grande.");
     if (kind === "image") {
         const decoder = sharp(data, { limitInputPixels: 40_000_000 });
@@ -25,7 +33,7 @@ export async function saveAsset(data: Buffer, kind: "image" | "video", mime?: st
         if (!mp4 && !webm) throw new WorkflowError("El proveedor no devolvió un video válido.");
         mime = mp4 ? "video/mp4" : "video/webm";
     }
-    const asset: Asset = { id: crypto.randomUUID(), kind, mime, provider, bytes: data.length, createdAt: Date.now() };
+    const asset: Asset = { id: crypto.randomUUID(), kind, mime, provider, uploaded, bytes: data.length, createdAt: Date.now() };
     const directory = path.join(WORKFLOW_DIR, "assets");
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const file = await fs.open(path.join(directory, asset.id), "wx", 0o600);

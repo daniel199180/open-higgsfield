@@ -879,7 +879,10 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 }
                 await addChat(body);
                 if (multiReference && selectedBrand) {
-                    for (const id of brandLogoAssetIds(selectedBrand)) body.append("url_input_references", `/api/workflows/assets/${id}`);
+                    for (const id of brandLogoAssetIds(selectedBrand)) {
+                        body.append("url_input_references", `/api/workflows/assets/${id}`);
+                        body.append("brand_logo_url", `/api/workflows/assets/${id}`);
+                    }
                 } else if (selectedBrand?.logoAssetId && !selectedCharacter) {
                     const logoRole = videoModel.media_slots.find(role => role.kind === "image" &&
                         attachments.filter(item => item.roleId === role.id).length + Number(chatSlot?.id === role.id) < (role.multiple ? role.maxItems ?? Infinity : 1));
@@ -887,6 +890,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     if (logoRole) {
                         const logoResponse = await fetch(`/api/workflows/assets/${selectedBrand.logoAssetId}`, { cache: "no-store" });
                         if (!logoResponse.ok) throw new Error("No se pudo cargar el logo del sistema de diseño.");
+                        body.append("brand_logo_slot", logoRole.id);
                         body.append(`file_${logoRole.id}`, await logoResponse.blob(), "brand-logo.png");
                     }
                 }

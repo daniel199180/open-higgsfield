@@ -213,7 +213,9 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
     try {
         const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: {
             mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id,
-            original_prompt: input.prompt, slotLocalUrls, external_references: !!(input.input_image_url || input.reference_image_urls?.length),
+            original_prompt: input.prompt, slotLocalUrls,
+            photoReferences: Object.values(slotLocalUrls).flat().map(url => ({ url, automatic: true })),
+            external_references: !!(input.input_image_url || input.reference_image_urls?.length),
         } });
         return textResult({ task_id: taskId, model: modelId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
     } catch (error) { return textResult(publicErrorMessage(error), true); }

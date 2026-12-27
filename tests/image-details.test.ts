@@ -78,7 +78,37 @@ test("private photo library includes linked inputs and uploads, with search, pag
     }));
     assert.equal(response.status, 201);
     const after = await page("&limit=1");
-    assert.equal(after.total, 3);
+    assert.equal(after.total, 2);
     assert.equal(after.resources.length, 1);
-    assert.equal(after.resources[0].url, (await response.json()).image.url);
+    const saved = (await response.json()).image.url;
+    assert.equal(after.resources[0].url, saved);
+    assert.equal(after.resources[0].uses, 1);
+    const { saveUploadedPhoto } = await import("../src/workflows/assets");
+    const { saveInputLocally } = await import("../src/lib/upload");
+    const { photoHash } = await import("../src/lib/photo-storage");
+    assert.equal("/api/workflows/assets/" + (await saveUploadedPhoto(png)).id, saved);
+    const again = await Promise.all(Array.from({ length: 4 }, () => saveInputLocally(png, ".png")));
+    assert.equal(new Set(again).size, 1);
+    const copy = "/api/uploaded/copy.png";
+    await fs.writeFile(path.join(dir, "uploads/copy.png"), png);
+    tasks.setTask({ ...base, task_id: "second", reuse_state: {
+        original_prompt: "Bosque", slotLocalUrls: { input: [copy, again[0]] }, photoReferences: [{ url: copy, automatic: true }],
+    } });
+    const jpg = await sharp(png).jpeg().toBuffer();
+    const converted = await saveInputLocally(jpg, ".jpg");
+    tasks.setTask({ ...base, task_id: "third", reuse_state: {
+        original_prompt: "Río", slotLocalUrls: { input: [converted] },
+        photoReferences: [{ url: converted, automatic: false, originalHash: photoHash(png) }],
+    } });
+    const auto = await page("&origin=automatic&q=bosque");
+    assert.equal(auto.total, 1);
+    assert.equal(auto.resources[0].uses, 3);
+    assert.equal(auto.resources[0].copies, 5);
+    assert.equal((await page("&origin=manual&q=montaña")).resources[0].url, saved);
+    assert.equal((await page("&q=río")).total, 1);
+    assert.equal((await page("&folder=openuncensored")).resources[0].uses, 1);
+    assert.equal((await fs.stat(path.join(dir, "uploads/photo.png"))).ino, (await fs.stat(path.join(dir, "uploads/copy.png"))).ino);
+    assert.deepEqual(await fs.readFile(path.join(dir, "uploads/copy.png")), png);
+    assert.deepEqual(await fs.readFile(path.join(dir, "uploads", path.basename(converted))), jpg);
+    assert.deepEqual((await (await details(new NextRequest(origin, { headers }), params)).json()).references, [photo, photo]);
 });

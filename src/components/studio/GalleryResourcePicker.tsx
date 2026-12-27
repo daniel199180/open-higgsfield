@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- private previews use authenticated media URLs */
 
+import { PhotoOriginFilter, photoStats } from "./PhotoOrigin";
 import { OPEN_UNCENSORED } from "@/lib/media-folder";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
@@ -38,12 +39,14 @@ interface GalleryResourcePickerProps {
 
 export function GalleryResourcePicker({ kind, onPick, disabled, selected }: GalleryResourcePickerProps) {
     const [photos, setPhotos] = useState(false);
+    const [origin, setOrigin] = useState("");
     const [special, setSpecial] = useState(false);
     const [input, setInput] = useState("");
     const [query, setQuery] = useState("");
     const [offset, setOffset] = useState(0);
     const params = new URLSearchParams({ kind, q: query, limit: String(pageSize), offset: String(offset) });
     if (photos && kind === "image") params.set("source", "uploads");
+    if (photos && kind === "image" && origin) params.set("origin", origin);
     if (special) params.set("folder", OPEN_UNCENSORED);
     const { data, isLoading, error, mutate } = useSWR(`/api/gallery/resources?${params}`, loadResources, {
         revalidateOnFocus: false, shouldRetryOnError: false,
@@ -76,17 +79,22 @@ export function GalleryResourcePicker({ kind, onPick, disabled, selected }: Gall
             <div className="mb-3 flex flex-wrap gap-2">
                 {kind === "image" && <button type="button" aria-pressed={photos} onClick={() => { setPhotos(!photos); setOffset(0); }}
                     className="min-h-10 rounded-xl border border-white/10 px-3 text-xs font-semibold text-white/75 aria-pressed:border-brand/50 aria-pressed:bg-brand/10 aria-pressed:text-brand">Fotos subidas</button>}
+                {kind === "image" && photos && <PhotoOriginFilter value={origin} onChange={value => { setOrigin(value); setOffset(0); }} />}
                 <MediaFolderButton open={special} onChange={open => { setSpecial(open); setOffset(0); }} /></div>
             {isLoading ? <div role="status" className="grid min-h-44 place-items-center text-white/50"><Loader2 size={22} className="animate-spin" /><span className="sr-only">Cargando galería</span></div>
                 : error ? <button type="button" onClick={() => void mutate()} className="flex min-h-44 w-full items-center justify-center gap-2 text-xs text-amber-200"><RefreshCw size={15} />No se pudo cargar. Reintentar</button>
-                : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>
+                : !data?.resources.length ? <p className="grid min-h-44 place-items-center text-center text-sm text-white/50">{query || (photos && origin) ? "Sin resultados para esta búsqueda." : "Todavía no hay archivos de este tipo."}</p>
                 : <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {data.resources.map(resource => {
                         const picked = selected.includes(resource.url);
-                        return <button key={resource.id} type="button" title={resource.title} aria-label={resource.title} disabled={disabled || picked}
+                        const label = photos && resource.uses !== undefined ? resource.title + " · " + photoStats(resource) : resource.title;
+                        return <button key={resource.id} type="button" title={label} aria-label={label} disabled={disabled || picked}
                             onClick={() => onPick(resource)}
                             className={`group relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 outline-offset-2 hover:ring-2 hover:ring-white/60 focus-visible:outline-2 focus-visible:outline-white ${picked ? "ring-2 ring-brand" : ""}`}>
                             <GalleryTile resource={resource} />
+                            {photos && resource.uses !== undefined && <span className="absolute right-1 top-1 rounded-md bg-black/80 px-1.5 py-1 text-[11px] text-white">
+                                {resource.uses} {resource.uses === 1 ? "uso" : "usos"}
+                            </span>}
                             {picked && <span className="absolute bottom-2 left-2 rounded-full bg-primary p-1 text-white"><Check size={14} /><span className="sr-only">Adjuntada</span></span>}
                         </button>;
                     })}

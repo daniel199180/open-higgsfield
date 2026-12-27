@@ -1,3 +1,4 @@
+import { photoHash } from "@/lib/photo-storage";
 import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
 import { generationChatInput } from "@/lib/generation-chat-input";
@@ -58,6 +59,8 @@ async function generate(req: NextRequest) {
   if (chat instanceof NextResponse) return chat;
   const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"), form.get("before_improvement"));
   const profile = referenceProfile(caps);
+  const manualInputs = new Set(form.values());
+  const photoReferences = [];
   const characterImages: string[] = [];
   let character: Character | undefined;
   if (form.has("character_id")) {
@@ -154,6 +157,8 @@ async function generate(req: NextRequest) {
           if (slot.kind === "image") {
             const result = await processImageUpload(buf);
             (slotLocalUrls[slot.id] ??= []).push(result.localUrl);
+            photoReferences.push({ url: result.localUrl, automatic: !manualInputs.has(entry.file) ||
+              (slot.id === form.get("brand_logo_slot") && entry.file === files.at(-1)), originalHash: photoHash(buf) });
             url = result.remoteUrl;
           } else {
             const mimeType = entry.file.type || (slot.kind === "video" ? "video/mp4" : "application/octet-stream");
@@ -162,6 +167,10 @@ async function generate(req: NextRequest) {
           }
         } else if (entry.url) {
           url = (await resolveUrl(entry.url)).remoteUrl;
+          if (slot.kind === "image" && /^\/api\/(uploaded|workflows\/assets|download)\//.test(entry.url)) {
+            photoReferences.push({ url: entry.url, automatic: form.getAll("brand_logo_url").includes(entry.url) });
+            if (entry.url.startsWith("/api/uploaded/")) (slotLocalUrls[slot.id] ??= []).push(entry.url);
+          }
         }
       } catch (error) {
         if (error instanceof VideoReferenceError) return NextResponse.json({ error: error.message }, { status: 400 });
@@ -175,6 +184,7 @@ async function generate(req: NextRequest) {
       try {
         for (const id of characterImages) {
           const { data } = await readAsset(id);
+          photoReferences.push({ url: `/api/workflows/assets/${id}`, automatic: true });
           resolvedUrls.push(await publishProviderInput(await characterPhoto(data, profile), "image/jpeg"));
         }
       } catch {
@@ -276,7 +286,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params: canonicalParams,
       media,
-      reuseState: { ...chat, settings, slotLocalUrls, original_prompt: originalPrompt },
+      reuseState: { ...chat, settings, slotLocalUrls, photoReferences, original_prompt: originalPrompt },
     });
     return NextResponse.json({ task_id: taskId });
   } catch (err) {

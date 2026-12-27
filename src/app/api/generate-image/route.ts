@@ -1,3 +1,4 @@
+import { photoHash } from "@/lib/photo-storage";
 import { OpenRouterBudgetError, OpenRouterInputError } from "@/providers/openrouter-errors";
 import { requireAdminRequest } from "@/lib/api-security";
 import { generationChatInput } from "@/lib/generation-chat-input";
@@ -140,6 +141,8 @@ async function generate(req: NextRequest) {
     field_values: fieldValues,
   };
 
+  const manualInputs = new Set(form.values());
+  const photoReferences = [];
   try {
     await attachBrandImageReferences(form, imageCaps, brand);
     if (character) {
@@ -174,8 +177,10 @@ async function generate(req: NextRequest) {
     const slot = caps.media_slots.find((s) => s.id === slotId);
     const converted: string[] = [];
     for (const file of slot && !slot.multiple ? files.slice(0, 1) : files) {
-      const normalized = await normalizeImageReference(Buffer.from(await file.arrayBuffer()));
+      const original = Buffer.from(await file.arrayBuffer());
+      const normalized = await normalizeImageReference(original);
       const localUrl = await saveInputLocally(normalized.data, normalized.extension);
+      photoReferences.push({ url: localUrl, automatic: !manualInputs.has(file), originalHash: photoHash(original) });
       slotLocalUrls[slotId] = [...(slotLocalUrls[slotId] ?? []), localUrl];
       const remoteUrl = await providerImageReference(caps.provider, normalized.data, normalized.mimeType, caps.provider_model_id);
       converted.push(remoteUrl);
@@ -217,7 +222,7 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params,
       media,
-      reuseState: { ...chat, ...(requestedAspect === "4:5" ? { output_aspect_ratio: requestedAspect } : {}), fieldValues, slotLocalUrls, original_prompt: originalPrompt },
+      reuseState: { ...chat, ...(requestedAspect === "4:5" ? { output_aspect_ratio: requestedAspect } : {}), fieldValues, slotLocalUrls, photoReferences, original_prompt: originalPrompt },
     });
     if (carouselProjectId) await attachCarouselTask(carouselProjectId, carouselSlideId, taskId);
     return NextResponse.json({ task_id: taskId });

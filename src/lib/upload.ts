@@ -1,3 +1,4 @@
+import { photoHash, savePhotoOnce } from "./photo-storage";
 import fs from "fs/promises";
 import path from "path";
 import { STORAGE_ROOT } from "@/lib/storage-paths";
@@ -23,6 +24,11 @@ const DOWNLOADS_VIDEOS_DIR = path.join(DOWNLOADS_DIR, "videos");
 
 export async function saveInputLocally(buffer: Buffer, ext: string): Promise<string> {
     if (!/^\.(jpg|jpeg|png|webp|gif|avif|mp4|webm|weba|mov|mp3|wav|m4a|ogg|bin)$/i.test(ext)) throw new Error("ERR_INVALID_MEDIA_TYPE");
+    if (/^\.(jpe?g|png|webp|gif|avif)$/i.test(ext)) {
+        const filename = photoHash(buffer) + ext.toLowerCase().replace(".jpeg", ".jpg");
+        await savePhotoOnce(path.join(UPLOADS_DIR, filename), buffer);
+        return `/api/uploaded/${filename}`;
+    }
     const filename = `${shortId()}${ext}`;
     await fs.writeFile(path.join(UPLOADS_DIR, filename), buffer);
     return `/api/uploaded/${filename}`;

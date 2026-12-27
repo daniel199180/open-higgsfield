@@ -1,4 +1,5 @@
 import "server-only";
+import { photoHash, savePhotoOnce } from "@/lib/photo-storage";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -35,6 +36,19 @@ async function storeAsset(data: Buffer, kind: "image" | "video", mime: string | 
     }
     const asset: Asset = { id: crypto.randomUUID(), kind, mime, provider, uploaded, bytes: data.length, createdAt: Date.now() };
     const directory = path.join(WORKFLOW_DIR, "assets");
+    if (uploaded) {
+        // Content-derived UUIDv8, scoped to manual uploads only.
+        const hex = photoHash(data);
+        asset.id = [hex.slice(0, 8), hex.slice(8, 12), "8" + hex.slice(13, 16), "a" + hex.slice(17, 20), hex.slice(20, 32)].join("-");
+        const key = `asset:${asset.id}`;
+        await savePhotoOnce(path.join(directory, asset.id), data);
+        return workflowStore().transaction(docs => {
+            const existing = docs.get(key) as Asset | undefined;
+            if (existing) return existing;
+            docs.set(key, asset);
+            return asset;
+        });
+    }
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const file = await fs.open(path.join(directory, asset.id), "wx", 0o600);
     try { await file.writeFile(data); await file.sync(); } finally { await file.close(); }

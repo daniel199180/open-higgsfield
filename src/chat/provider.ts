@@ -124,3 +124,25 @@ export async function streamTextCompletion(modelId: string, messages: Completion
     if (!response.ok || !response.body) throw new Error(providerError(parsed.provider, response.status));
     return { response, sources };
 }
+
+// Stateless text calls never inherit chat messages, attachments, tools or skills.
+export async function rewriteText(modelId: string, system: string, text: string): Promise<string> {
+    const parsed = parseRuntimeId(modelId);
+    if (!parsed || (parsed.provider === "openai" && !isOpenAIChatModel(parsed.modelId))) throw new Error("ERR_TEXT_MODEL_INVALID");
+    const connection = await getConnectionForProvider(parsed.provider, parsed.connectionId);
+    if (!connection?.credentials.apiKey) throw new Error("ERR_CONNECTION_NOT_FOUND");
+    const base = parsed.provider === "deepseek" ? deepSeekV1(connection) : baseUrl(parsed.provider, connection);
+    const response = await providerFetch(parsed.provider, `${base}/chat/completions`, {
+        method: "POST", headers: headers(connection, parsed.provider), signal: AbortSignal.timeout(60000),
+        body: JSON.stringify({
+            model: parsed.modelId, stream: false,
+            ...(parsed.provider === "openai" ? { store: false, max_completion_tokens: 4096 } : { max_tokens: 4096 }),
+            messages: [{ role: "system", content: system }, { role: "user", content: text }],
+        }),
+    });
+    if (!response.ok) throw new Error(providerError(parsed.provider, response.status));
+    const choice = (await response.json()).choices?.[0];
+    if (!choice || choice.message?.refusal || (choice.finish_reason && choice.finish_reason !== "stop") ||
+        typeof choice.message?.content !== "string") throw new Error("ERR_INCOMPLETE_TEXT");
+    return choice.message.content.trim();
+}

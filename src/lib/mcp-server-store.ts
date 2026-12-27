@@ -12,6 +12,7 @@ export interface McpServerConfig {
     /** Missing on legacy servers, which must keep their explicit allowlists. */
     modelAccess?: "all" | "selected";
     sharedLibrary?: boolean;
+    promptModelId?: string;
     imageModelIds: string[];
     videoModelIds: string[];
     tokenHash: string;

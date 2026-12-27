@@ -20,6 +20,7 @@ test("reuses the original brief, keeps legacy prompts, and groups repeated forma
     assert.equal(originalGenerationPrompt("Producto\n\nReglas", "Producto"), "Producto");
     assert.equal(originalGenerationPrompt("Producto  \r\n\r\nReglas", "Producto"), "Producto");
     assert.equal(originalGenerationPrompt("Producto distinto", "Producto"), "Producto distinto");
+    assert.equal(originalGenerationPrompt("Propuesta nueva\n\nMarca", "Propuesta nueva", "Mi idea"), "Mi idea");
     assert.equal(originalGenerationPrompt("Texto guardado", null), "Texto guardado");
 });
 

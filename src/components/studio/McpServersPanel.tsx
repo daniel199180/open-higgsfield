@@ -1,4 +1,5 @@
 "use client";
+import { TextModelPicker } from "@/components/PromptImprover";
 import { McpConnectionGuide } from "./McpConnectionGuide";
 import { ModelDialog } from "@/components/command-bar/ModelDialog";
 
@@ -32,6 +33,7 @@ interface McpServer {
     description: string;
     enabled: boolean;
     connectionId: string;
+    promptModelId?: string;
     sharedLibrary?: boolean;
     modelAccess?: "all" | "selected";
     imageModelIds: string[];
@@ -44,6 +46,7 @@ interface McpServer {
 const empty = {
     name: "",
     description: "",
+    promptModelId: "",
     sharedLibrary: false,
     enabled: true,
     connectionId: "all",
@@ -169,6 +172,7 @@ export function McpServersPanel({ onBack }: { onBack: () => void }) {
         setForm({
             name: server.name,
             description: server.description,
+            promptModelId: server.promptModelId ?? "",
             sharedLibrary: !!server.sharedLibrary,
             enabled: server.enabled,
             connectionId: server.connectionId,
@@ -487,6 +491,11 @@ export function McpServersPanel({ onBack }: { onBack: () => void }) {
                                     />
                                 </div>
                             )}
+                            <section className="space-y-2 rounded-xl border border-white/10 p-4 text-sm">
+                                <h3 className="font-semibold">Mejorar prompts con IA</h3>
+                                <p className="text-xs leading-5 text-white/60">Elegí un modelo para autorizar a este MCP a mejorar solo el texto del usuario. Cada mejora puede consumir créditos de esta conexión.</p>
+                                <TextModelPicker optional value={form.promptModelId} onChange={promptModelId => setForm({...form, promptModelId})}/>
+                            </section>
                             <section className="space-y-2 rounded-xl border border-white/10 p-4 text-sm">
                                 <h3 className="font-semibold">Personajes y sistemas de diseño</h3>
                                 <p className="text-xs leading-5 text-white/60">

@@ -62,7 +62,7 @@ async function generate(req: NextRequest) {
   if (chat instanceof NextResponse) return chat;
   const brief = form.get("post_brief");
   const originalPrompt = form.get("post_background") === "1" && typeof brief === "string"
-    ? brief.trim().slice(0, 10000) : originalGenerationPrompt(prompt, form.get("original_prompt"));
+    ? brief.trim().slice(0, 10000) : originalGenerationPrompt(prompt, form.get("original_prompt"), form.get("before_improvement"));
   let brand: BrandSystem | undefined;
   let character: CharacterSnapshot | undefined;
   let companyId: string | undefined;

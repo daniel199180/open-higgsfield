@@ -1,4 +1,6 @@
 "use client";
+import { usePromptImprover } from "@/components/PromptImprover";
+import { promptProfile } from "@/prompts/improvement";
 import { initialNano, nanoModel, NanoTools, processNano } from "@/components/NanoTools";
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
@@ -250,6 +252,11 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const videoModel = VIDEO_CAPABILITIES[videoModelId] ?? VIDEO_CAPABILITIES[firstVideoId];
     const videoOverrides = getVideoOverrides(videoModelId);
     const imageModel = IMAGE_CAPABILITIES[imageModelId] ?? IMAGE_CAPABILITIES[firstImageId];
+    const promptMax = mode === "carousel" ? 2000 : mode === "video" ? (videoModel.prompt_max ?? 2500) : (imageModel.prompt_max ?? 10000);
+    const improver = usePromptImprover(prompt, text => {
+        setValue("prompt", text);
+        requestAnimationFrame(autoResize);
+    }, promptProfile(mode, imageModel.provider_model_id), promptMax, isGenerating || creatingChat);
     const nano = mode === "image" && imageModel.provider_model_id?.endsWith(nanoModel);
     const imageEditVariant = getEditVariant(imageModel);
     const hasSelectedActiveApi = hasActiveModelApi(mode === "video" ? videoModel : imageModel);
@@ -805,9 +812,14 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 throw new Error("Este modelo de video no puede recibir a la vez todas las fotos del personaje y los logos de marca. Genera primero una imagen con ambos y úsala como fotograma inicial.");
             }
             const brandPrompt = selectedBrand && mode === "video" ? brandIdentityPrompt(selectedBrand, videoSettings.aspectRatio || videoSettings.size) : "";
-            const finalPrompt = [data.prompt, brandPrompt].filter(Boolean).join("\n\n");
-            const promptMax = mode === "video" ? (videoModel.prompt_max ?? 2500) : (imageModel.prompt_max ?? 10000);
-            if ((mode === "video" ? finalPrompt : data.prompt).length > promptMax) {
+            if (mode === "carousel" && !selectedBrand) throw new Error("Selecciona un sistema de diseño para el carrusel.");
+            const userText = await improver.prepare(data.prompt);
+            const attachUserText = (body: globalThis.FormData) => {
+                body.append("original_prompt", userText.trim());
+                if (userText !== improver.original) body.append("before_improvement", improver.original);
+            };
+            const finalPrompt = [userText, brandPrompt].filter(Boolean).join("\n\n");
+            if (finalPrompt.length > promptMax) {
                 setApiError("ERR_PROMPT_TOO_LONG");
                 return;
             }
@@ -832,10 +844,10 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 setValue("prompt", ""); setChatReference(null); setChatView("conversation");
             };
             if (mode === "carousel") {
-                const brief = data.prompt.trim();
+                const brief = userText.trim();
                 if (brief.length > 2000) throw new Error("El prompt del carrusel admite hasta 2000 caracteres.");
                 if (brief.length < 5) throw new Error("Describe la idea del carrusel con al menos cinco caracteres.");
-                if (!selectedBrand) throw new Error("Selecciona un sistema de diseño para mantener la identidad de todas las páginas.");
+                if (!selectedBrand) return;
                 if (imageModel.media_slots.some(slot => slot.required)) throw new Error("Este modelo necesita una imagen inicial obligatoria. Elige otro modelo de imagen para el carrusel.");
                 const response = await fetch("/api/social/carousels", {
                     method: "POST", headers: { "Content-Type": "application/json" },
@@ -851,11 +863,15 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             } else if (mode === "video") {
                 const body = new FormData();
                 body.append("prompt", finalPrompt);
-                body.append("original_prompt", data.prompt.trim());
+                attachUserText(body);
                 body.append("model_id", videoModelId);
                 if (companySelection.selectedId) body.append("company_id", companySelection.selectedId);
                 body.append("variant_id", videoVariantId);
-                body.append("settings", JSON.stringify(videoSettings));
+                const settings = improver.active || improver.improved ? {
+                    ...videoSettings, expandPrompt: false,
+                    fieldValues: { ...videoSettings.fieldValues, ...("prompt_optimizer" in videoSettings.fieldValues ? { prompt_optimizer: false } : {}) },
+                } : videoSettings;
+                body.append("settings", JSON.stringify(settings));
                 if (selectedCharacter) body.append("character_id", selectedCharacter.id);
                 for (const att of attachments) {
                     if (att.file) body.append(`file_${att.roleId}`, att.file);
@@ -900,7 +916,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                 const baseFieldValues = { ...generationFields };
                 if (hasVariants && imageModel.custom_fields?.some(field => field.id === "n")) baseFieldValues.n = 1;
                 const makeVariantPrompt = (label: string) => [
-                    data.prompt,
+                    userText,
                     `ADAPTACIÓN DEL MISMO POST A ${label}. La imagen adjunta es la pieza original y debe ser tu referencia visual principal. Conserva exactamente el mismo tema, mensaje, elementos, producto/personas, identidad de marca, estilo y texto visible; no inventes una publicación distinta ni cambies las palabras. Recompón el diseño para el nuevo lienzo: expande o reconstruye el fondo, recoloca y escala los elementos, preserva márgenes seguros y evita cortar el logo, los sujetos o cualquier texto. No estires la imagen original.`,
                 ].join("\n\n");
 
@@ -914,7 +930,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                     const fieldValues = { ...baseFieldValues };
                     if (ratioField?.options?.includes(ratio)) fieldValues[ratioField.id] = ratio;
                     body.append("prompt", promptText);
-                    body.append("original_prompt", data.prompt.trim());
+                    attachUserText(body);
                     body.append("model_id", imageModelId);
                     if (companySelection.selectedId) body.append("company_id", companySelection.selectedId);
                     if (selectedBrand) {
@@ -963,7 +979,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
 
                 const extra = nano && nanoOptions.operation ? nanoOptions : undefined;
                 if (extra) setNanoOptions(initialNano);
-                const baseTaskId = await submitImage(sizeAspect, data.prompt);
+                const baseTaskId = await submitImage(sizeAspect, userText);
                 if (extra) {
                     await waitForImageTask(baseTaskId, progress => updateImageRequest({ progress }));
                     updateImageRequest({progress:"Procesando en APIMart…"});
@@ -1278,6 +1294,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                             </div>
                         </div>
 
+                        {improver.controls}
                         {mode === "carousel" && (
                             <div className="mt-1 rounded-2xl border border-white/[.08] bg-white/[.025] p-3">
                                 <div className="mb-2 flex items-center justify-between gap-3">

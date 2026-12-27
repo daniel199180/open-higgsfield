@@ -56,7 +56,7 @@ async function generate(req: NextRequest) {
   let prompt = String(form.get("prompt") ?? "").trim();
   const chat = await generationChatInput(form, "video", caps.media_slots);
   if (chat instanceof NextResponse) return chat;
-  const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"));
+  const originalPrompt = originalGenerationPrompt(prompt, form.get("original_prompt"), form.get("before_improvement"));
   const profile = referenceProfile(caps);
   const characterImages: string[] = [];
   let character: Character | undefined;

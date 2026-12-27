@@ -1,4 +1,5 @@
 "use client";
+import { usePromptImprover } from "@/components/PromptImprover";
 
 import { ModelDialog, namedModels } from "@/components/command-bar/ModelDialog";
 
@@ -77,6 +78,7 @@ export function LogoComposer({ onModeChange }: { onModeChange: (next: StudioMode
     }, []);
 
     const availableModels = models.filter(model => logoMode !== "redraw" || model.acceptsImage);
+    const improver = usePromptImprover(prompt, setPrompt, "logo", 2000, busy);
     const selectedModel = availableModels.find(model => model.id === modelId);
     const needsImage = logoMode !== "create";
 
@@ -154,7 +156,7 @@ export function LogoComposer({ onModeChange }: { onModeChange: (next: StudioMode
             setProgress(logoMode === "trace" ? "Vectorizando imagen…" : "Generando logo vectorial con OpenRouter…");
             const payload = logoMode === "trace"
                 ? { mode: "trace", ...(selectedBrandId ? { brandId: selectedBrandId } : {}), ...(companySelection.selectedId ? { companyId: companySelection.selectedId } : {}), sourceAssetId: assetId, colors }
-                : { mode: logoMode, ...(selectedBrandId ? { brandId: selectedBrandId } : {}), ...(companySelection.selectedId ? { companyId: companySelection.selectedId } : {}), modelId: selectedModel!.id, prompt: prompt.trim(), count, ...(logoMode === "redraw" ? { sourceAssetId: assetId } : {}) };
+                : { mode: logoMode, ...(selectedBrandId ? { brandId: selectedBrandId } : {}), ...(companySelection.selectedId ? { companyId: companySelection.selectedId } : {}), modelId: selectedModel!.id, prompt: (await improver.prepare(prompt)).trim(), count, ...(logoMode === "redraw" ? { sourceAssetId: assetId } : {}) };
             const response = await fetch("/api/social/logos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
             const value = await response.json();
             if (!response.ok) throw new Error(value.error ?? "No se pudo crear el logo.");
@@ -174,6 +176,7 @@ export function LogoComposer({ onModeChange }: { onModeChange: (next: StudioMode
                     {needsImage && <><input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/avif" className="sr-only" aria-label="Imagen del logo" onChange={event => selectFile(event.target.files?.[0])} /><button type="button" disabled={busy} onClick={() => fileInputRef.current?.click()} aria-label="Adjuntar imagen del logo" title="Adjuntar imagen del logo" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-white/75 hover:border-brand/40"><ImagePlus size={18} /></button></>}
                     {logoMode === "trace" ? <div className="min-h-10 flex-1 py-2 text-sm text-white/50">Adjunta una imagen para convertirla en SVG fiel al original.</div> : <textarea aria-label="Describe el logo" rows={2} maxLength={2000} value={prompt} onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={logoMode === "redraw" ? "¿Cómo quieres redibujar este logo? Describe los cambios…" : "Describe el logo que quieres crear: nombre, símbolo, estilo y personalidad…"} className="max-h-[35dvh] min-h-12 w-full flex-1 resize-y border-none bg-transparent py-1.5 text-[15px] text-white outline-none placeholder:text-white/35" />}
                 </div>
+                {logoMode !== "trace" && improver.controls}
                 {needsImage && (sourceFile || sourceAssetId) && <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-white/70">
                     {cutoutUrl ? <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded bg-[linear-gradient(45deg,#333_25%,transparent_25%,transparent_75%,#333_75%),linear-gradient(45deg,#333_25%,transparent_25%,transparent_75%,#333_75%)] bg-[length:12px_12px] bg-[position:0_0,6px_6px]"><img src={cutoutUrl} alt="Logo sin fondo" className="h-full w-full object-contain" /></span> : <ImagePlus size={13} />}
                     <span className="min-w-0 flex-1 truncate">{cutoutUrl ? "Logo con fondo transparente" : sourceFile?.name ?? "Imagen del logo"}</span>

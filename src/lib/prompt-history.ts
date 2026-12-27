@@ -9,7 +9,9 @@ export interface PromptHistoryEntry {
 }
 
 // The composer can append brand or format instructions before posting the form.
-export function originalGenerationPrompt(submitted: string, original: FormDataEntryValue | null): string {
+export function originalGenerationPrompt(submitted: string, original: FormDataEntryValue | null, beforeImprovement?: FormDataEntryValue | null): string {
+    // An AI rewrite changes the entire prefix. Keep the original draft for reuse.
+    if (typeof beforeImprovement === "string" && beforeImprovement.length <= 20000 && beforeImprovement.trim()) return beforeImprovement.trim();
     if (typeof original !== "string") return submitted;
     const text = original.trim();
     if (!text || submitted === text) return text;

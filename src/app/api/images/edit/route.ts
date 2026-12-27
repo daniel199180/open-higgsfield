@@ -160,6 +160,7 @@ async function editImage(req: NextRequest) {
     try {
         const form = await req.formData();
         const prompt = oneText(form, "prompt", 3000).trim();
+        const beforeImprovement = form.has("before_improvement") ? oneText(form, "before_improvement", 3000).trim() : "";
         const model = oneText(form, "model", MAX_EDITOR_MODEL_ID_LENGTH);
         const aspectRatio = oneText(form, "aspectRatio", 20);
         const operation = oneText(form, "operation", 10);
@@ -287,6 +288,7 @@ async function editImage(req: NextRequest) {
                 edit_parent_task_id: sourceTaskId || rootTaskId,
                 edit_parent_index: sourceTaskId ? Number(sourceIndex) : 0,
                 edit_mode: expanding ? "expand" : operation === "erase" ? "erase" : mask ? "guided-region" : comments.length ? "comments" : "prompt",
+                ...(beforeImprovement ? { original_prompt: beforeImprovement } : {}),
                 edit_instruction: prompt || (expanding ? "Expandir bordes" : ""),
                 edit_comments: comments,
                 edit_has_reference: !!reference,

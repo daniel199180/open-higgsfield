@@ -59,7 +59,11 @@ test("MCP discovers active models at call time and keeps legacy servers isolated
         };
     }
     const calls: string[] = [];
+    const requests: Array<{messages?: Array<{role:string;content:string}>;prompt?:string}> = [];
     t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
+        const payload = JSON.parse(String(options.body));
+        requests.push(payload);
+        if (payload.messages) return Response.json({choices:[{finish_reason:"stop",message:{content:"Una taza en primer plano"}}]});
         calls.push(new Headers(options.headers).get("authorization") ?? "");
         return Response.json({ request_id: randomUUID(), status: "queued" });
     });
@@ -138,4 +142,24 @@ test("MCP discovers active models at call time and keeps legacy servers isolated
     assert.equal((await call("list_models", { type: "image" })).total, before.total);
     assert.ok((await call("generate_image", { model: second.id, prompt: "test" })).error);
     assert.equal(calls.length, 2);
+
+    assert.ok((await call("improve_prompt",{prompt:"Una taza"})).error);
+    assert.ok((await call("generate_image",{model:first.id,prompt:"Una taza",improve_prompt:true})).error);
+    assert.equal(calls.length,2);
+    const text = await upsertProviderConnection({provider:"openrouter",name:"Texto",enabled:true,credentials:{apiKey:"fixture-only"}});
+    const enabled = await (await create({connectionId:a.id,promptModelId:`openrouter:text:${text.id}:test-model`})).json();
+    const assisted = client(enabled.server.id,enabled.token);
+    const suggestion = await assisted("improve_prompt",{prompt:"Una taza"});
+    assert.equal(suggestion.original,"Una taza");
+    assert.equal(suggestion.prompt,"Una taza en primer plano");
+    const brand = await assisted("create_design_system",{name:"Privada",primary_color:"#ff1234",secondary_color:"#ffffff",accent_color:"#123456",visual_rules:"Regla privada"});
+    assert.ok(brand.design_system_id);
+    const generated = await assisted("generate_image",{model:first.id,prompt:"Una taza",improve_prompt:true,design_system_id:brand.design_system_id,negative_prompt:"Excluir privado"});
+    assert.ok(generated.task_id,generated.error);
+    stopPolling(generated.task_id);
+    const messages = requests.at(-2)?.messages;
+    assert.equal(messages?.length,2);
+    assert.deepEqual(messages?.[1],{role:"user",content:"Una taza"});
+    assert.doesNotMatch(JSON.stringify(messages),/privad|ff1234|ortograf/i);
+    assert.match(requests.at(-1)?.prompt ?? "",/^Una taza en primer plano[\s\S]*Regla privada/);
 });

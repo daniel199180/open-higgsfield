@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateMcpServer, touchMcpServer, type McpServerConfig } from "@/lib/mcp-server-store";
 import { bearerToken, imagePreviewContent, signedMediaUrl, taskBelongsToServer, taskMediaPaths } from "@/lib/mcp-runtime";
+import { improvePrompt, ImprovementError } from "@/prompts/improve-server";
+import { promptProfile, profiles } from "@/prompts/improvement";
 import { applyLibrary, callLibrary, libraryTools } from "@/lib/mcp-library";
 import { describeModel, mcpModels, supportsMedia } from "@/lib/mcp-models";
 import { submitGeneration } from "@/lib/generation-service";
@@ -19,7 +21,9 @@ export const maxDuration = 300;
 type RpcId = string | number | null;
 type RpcRequest = { jsonrpc?: string; id?: RpcId; method?: string; params?: unknown };
 
+const rewriteSchema = z.strictObject({ prompt: z.string().trim().min(1).max(20000), profile: z.enum(profiles).optional() });
 const generationSchema = z.object({
+    improve_prompt: z.boolean().optional(),
     character_id: z.uuid().optional(),
     design_system_id: z.uuid().optional(),
     model: z.string().trim().min(1).max(2000).optional(),
@@ -72,6 +76,7 @@ function generationTool(server: McpServerConfig, mediaType: "image" | "video") {
     const ids = mediaType === "image" ? server.imageModelIds : server.videoModelIds;
     const automatic = server.modelAccess === "all";
     const properties: Record<string, unknown> = {
+        ...(server.promptModelId ? { improve_prompt: { type: "boolean", description: "Opcional. Mejora solo prompt antes de adjuntar la marca y el personaje. Consume créditos de texto." } } : {}),
         character_id: { type: "string", format: "uuid", description: "Personaje de list_characters." },
         design_system_id: { type: "string", format: "uuid", description: "Marca de list_design_systems." },
         prompt: { type: "string", description: "Descripción de lo que se debe generar." },
@@ -111,6 +116,10 @@ function listTools(server: McpServerConfig) {
         name: "get_generation",
         description: "Consulta el estado y obtiene los archivos de una generación iniciada por este MCP.",
         inputSchema: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"], additionalProperties: false },
+    });
+    if (server.promptModelId) tools.push({
+        name: "improve_prompt", description: "Mejora únicamente el texto indicado y devuelve una propuesta sin generar medios. Consume créditos de texto.",
+        inputSchema: z.toJSONSchema(rewriteSchema, {target:"draft-7"}),
     });
     return [...tools,...libraryTools];
 }
@@ -174,16 +183,24 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
     try { await validateRemoteUrls([input.input_image_url, ...(input.reference_image_urls ?? [])]); }
     catch (error) { return textResult(error instanceof Error ? error.message : "URL de referencia inválida.", true); }
 
+    let userText = input.prompt;
+    if (input.improve_prompt) {
+        if (!server.promptModelId) return textResult("El mejorador no está habilitado para este MCP.", true);
+        try {
+            userText = await improvePrompt({prompt:input.prompt,modelId:server.promptModelId,
+                profile:promptProfile(mediaType,capability.provider_model_id),limit:Math.min(20000,capability.prompt_max ?? 20000)});
+        } catch (error) { return textResult(error instanceof ImprovementError ? error.message : "No se pudo mejorar el prompt.", true); }
+    }
     const params: CanonicalParams = {
         model_id: modelId,
-        prompt: input.prompt,
+        prompt: userText,
         negative_prompt: input.negative_prompt,
         aspect_ratio: input.aspect_ratio,
         resolution: input.resolution,
         duration: input.duration === undefined ? undefined : String(input.duration),
         seed: input.seed,
         generate_audio: input.generate_audio,
-        field_values: { ...input.parameters, ...(input.generate_audio === undefined ? {} : { generate_audio: input.generate_audio }) },
+        field_values: { ...input.parameters, ...(input.improve_prompt && capability.custom_fields.some(field => field.id === "prompt_optimizer") ? {prompt_optimizer:false} : {}), ...(input.generate_audio === undefined ? {} : { generate_audio: input.generate_audio }) },
     };
     const firstImageSlot = capability.media_slots.find((slot) => slot.kind === "image" && !slot.multiple && slot.type !== "reference");
     const media: CanonicalMediaInputs = {
@@ -240,6 +257,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
     if (message.method === "tools/call") {
         const call = z.object({ name: z.string(), arguments: z.unknown().optional() }).safeParse(message.params);
         if (!call.success) return rpcError(message.id, -32602, "Parámetros inválidos.");
+        if (call.data.name === "improve_prompt" && server.promptModelId) {
+            const parsed = rewriteSchema.safeParse(call.data.arguments);
+            if (!parsed.success) return response(message.id,textResult("Envía el prompt y, opcionalmente, el perfil.",true));
+            try {
+                const prompt = await improvePrompt({prompt:parsed.data.prompt, profile:parsed.data.profile ?? "image",modelId:server.promptModelId,limit:20000});
+                return response(message.id,textResult({original:parsed.data.prompt,prompt}));
+            } catch (error) { return response(message.id,textResult(error instanceof ImprovementError ? error.message : "No se pudo mejorar el prompt.",true)); }
+        }
         if (call.data.name === "list_models") return response(message.id, await listModels(server, call.data.arguments));
         if (libraryTools.some(tool=>tool.name===call.data.name)) {
             try { return response(message.id,textResult(await callLibrary(server,call.data.name,call.data.arguments))); }

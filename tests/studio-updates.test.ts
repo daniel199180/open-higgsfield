@@ -22,7 +22,9 @@ test("Studio extensions with local fixtures", async (t) => {
       const { callLibrary, applyLibrary, libraryTools } =
         await import("../src/lib/mcp-library");
       const { initStore, setTask } = await import("../src/lib/task-store");
-      assert.equal(libraryTools.length, 4);
+      assert.deepEqual(libraryTools.map(tool => tool.name).sort(), [
+        "create_character", "create_design_system", "list_characters", "list_design_systems", "upload_image",
+      ]);
       const owner = { id: crypto.randomUUID() },
         other = { id: crypto.randomUUID() };
       await initStore();

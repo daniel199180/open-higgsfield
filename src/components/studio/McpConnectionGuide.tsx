@@ -93,6 +93,11 @@ function Steps({ client, url }: { client: Client; url: string }) {
                         Evita repetir la generación mientras esperas. Los enlaces de descarga duran una hora.
                     </li>
                     <li>
+                        Para subir una foto sin URL, usa upload_image con el archivo en Base64 (hasta 12 MiB).
+                        Usa el image_id devuelto en input_image_id o reference_image_ids del mismo MCP.
+                        También puedes incluirlo en references de create_character o logos de create_design_system.
+                    </li>
+                    <li>
                         Si tienes que cambiar el acceso de un servidor anterior, pulsa Editar, ajusta las APIs o
                         desmarca la selección limitada y guarda. Conserva la URL y el token. Actualiza las herramientas
                         en el cliente.

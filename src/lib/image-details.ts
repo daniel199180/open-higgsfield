@@ -34,6 +34,11 @@ export function userPrompt(task: ImageTask): string | null {
 export function imageDetails(task: ImageTask): ImageDetails {
     const state = task.reuse_state;
     const references = uploadedPhotos(task);
+    if (state?.mcpServerId && Array.isArray(state.photoReferences)) {
+        for (const ref of state.photoReferences) {
+            if (typeof ref?.url === "string" && /^\/api\/workflows\/assets\/[a-f0-9-]{36}$/i.test(ref.url)) references.push(ref.url);
+        }
+    }
     const missingReference = (!!state?.edit_has_reference && !references.length) || !!state?.external_references;
     const parent = state?.edit_parent_task_id;
     const index = state?.edit_parent_index;

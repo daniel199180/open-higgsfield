@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { McpUploadError, requireUpload } from "@/lib/mcp-upload";
+import { referenceValue } from "@/workflows/assets";
 import { z } from "zod";
 import { authenticateMcpServer, touchMcpServer, type McpServerConfig } from "@/lib/mcp-server-store";
 import { bearerToken, imagePreviewContent, signedMediaUrl, taskBelongsToServer, taskMediaPaths } from "@/lib/mcp-runtime";
@@ -33,6 +35,8 @@ const generationSchema = z.object({
     resolution: z.string().max(30).optional(),
     duration: z.union([z.string(), z.number()]).optional(),
     seed: z.number().int().min(0).max(2147483647).optional(),
+    input_image_id: z.uuid().optional(),
+    reference_image_ids: z.array(z.uuid()).max(10).optional(),
     input_image_url: z.string().url().max(2000).optional(),
     reference_image_urls: z.array(z.string().url().max(2000)).max(10).optional(),
     generate_audio: z.boolean().optional(),
@@ -88,6 +92,8 @@ function generationTool(server: McpServerConfig, mediaType: "image" | "video") {
         aspect_ratio: { type: "string", description: "Relación de aspecto, por ejemplo 1:1, 16:9 o 9:16." },
         resolution: { type: "string", description: "Resolución admitida por el modelo." },
         seed: { type: "integer", minimum: 0 },
+        input_image_id: { type: "string", format: "uuid", description: "image_id de upload_image como entrada o fotograma inicial. Excluye input_image_url." },
+        reference_image_ids: { type: "array", maxItems: 10, items: { type: "string", format: "uuid" }, description: "IDs de upload_image de este MCP. Hasta 10 referencias entre IDs y URLs, según el modelo." },
         input_image_url: { type: "string", format: "uri", description: "Imagen HTTPS de entrada o fotograma inicial." },
         reference_image_urls: { type: "array", maxItems: 10, items: { type: "string", format: "uri" } },
         parameters: { type: "object", additionalProperties: { type: ["string", "number", "boolean"] }, description: "Parámetros avanzados admitidos por el proveedor." },
@@ -133,9 +139,11 @@ async function validateRemoteUrls(values: Array<string | undefined>) {
 }
 
 function compatible(model: ModelCapabilities, input: z.infer<typeof generationSchema>, mediaType: "image" | "video") {
-    const references = Number(!!input.input_image_url) + (input.reference_image_urls?.length ?? 0);
+    const references = Number(!!(input.input_image_id || input.input_image_url)) + (input.reference_image_urls?.length ?? 0) + (input.reference_image_ids?.length ?? 0);
     const images = model.media_slots.filter(slot => slot.kind === "image");
-    if (references > 0 && !images.some(slot => (slot.maxItems ?? (slot.multiple ? Infinity : 1)) >= references)) return false;
+    const needsReferences = references - Number(!!(input.input_image_id || input.input_image_url) && images.some(slot => !slot.multiple && slot.type !== "reference"));
+    if (needsReferences > 0 && !images.some(slot => (slot.multiple || slot.type === "reference") &&
+        (slot.maxItems ?? (slot.multiple ? Infinity : 1)) >= needsReferences)) return false;
     if (input.character_id && !images.some(slot => mediaType === "image" || slot.multiple || slot.type === "reference")) return false;
     if (model.media_slots.some(slot => slot.required && (slot.kind !== "image" || (!references && !input.character_id)))) return false;
     if (input.prompt.length > (model.prompt_max ?? 20000)) return false;
@@ -162,6 +170,10 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
     const parsed = generationSchema.safeParse(raw);
     if (!parsed.success) return textResult("Parámetros inválidos: revisa prompt, modelo y URLs.", true);
     const input = parsed.data;
+    if (input.input_image_id && input.input_image_url) return textResult("Elige input_image_id o input_image_url.", true);
+    const ids = input.reference_image_ids ?? [];
+    const referenceCount = ids.length + (input.reference_image_urls?.length ?? 0);
+    if (referenceCount > 10) return textResult("Máximo 10 referencias entre IDs y URLs.", true);
     const models = await mcpModels(server, mediaType);
     if (!models.length) return textResult("No hay modelos disponibles de este tipo. Revisa las conexiones activas del MCP.", true);
     const exact = models.find(item => item.id === input.model);
@@ -183,6 +195,22 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
     try { await validateRemoteUrls([input.input_image_url, ...(input.reference_image_urls ?? [])]); }
     catch (error) { return textResult(error instanceof Error ? error.message : "URL de referencia inválida.", true); }
 
+    const firstImageSlot = capability.media_slots.find(slot => slot.kind === "image" && !slot.multiple && slot.type !== "reference");
+    const refSlot = capability.media_slots.find(slot => slot.kind === "image" && (slot.multiple || slot.type === "reference"));
+    const uploaded = [...(input.input_image_id ? [input.input_image_id] : []), ...ids];
+    const refsNeeded = referenceCount + Number(!firstImageSlot && !!(input.input_image_id || input.input_image_url));
+    if (uploaded.length && refsNeeded && (!refSlot || refsNeeded > (refSlot.maxItems ?? (refSlot.multiple ? 10 : 1))))
+        return textResult("El modelo no admite esas referencias. Revisa list_models o usa input_image_id para el fotograma inicial.", true);
+    const values = new Map<string, string>();
+    try {
+        for (const id of uploaded) await requireUpload(server.id, id);
+        for (const id of new Set(uploaded)) {
+            const slot = id === input.input_image_id ? firstImageSlot ?? refSlot : refSlot;
+            values.set(id, await referenceValue(id, capability.provider ?? "", slot?.accept, capability.provider_model_id));
+        }
+    } catch (error) {
+        return textResult(error instanceof McpUploadError ? error.message : "No se pudo preparar la imagen para este proveedor.", true);
+    }
     let userText = input.prompt;
     if (input.improve_prompt) {
         if (!server.promptModelId) return textResult("El mejorador no está habilitado para este MCP.", true);
@@ -202,10 +230,10 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
         generate_audio: input.generate_audio,
         field_values: { ...input.parameters, ...(input.improve_prompt && capability.custom_fields.some(field => field.id === "prompt_optimizer") ? {prompt_optimizer:false} : {}), ...(input.generate_audio === undefined ? {} : { generate_audio: input.generate_audio }) },
     };
-    const firstImageSlot = capability.media_slots.find((slot) => slot.kind === "image" && !slot.multiple && slot.type !== "reference");
+    const initial = input.input_image_id ? values.get(input.input_image_id) : input.input_image_url;
     const media: CanonicalMediaInputs = {
-        images: input.input_image_url && firstImageSlot ? { [firstImageSlot.id]: input.input_image_url } : undefined,
-        reference_images: [...(!firstImageSlot && input.input_image_url ? [input.input_image_url] : []), ...(input.reference_image_urls ?? [])],
+        images: initial && firstImageSlot ? { [firstImageSlot.id]: initial } : undefined,
+        reference_images: [...(!firstImageSlot && initial ? [initial] : []), ...ids.map(id => values.get(id)!), ...(input.reference_image_urls ?? [])],
     };
     const slotLocalUrls: Record<string, string[]> = {};
     try { await applyLibrary(server, input, capability, params, media, mediaType === "video", slotLocalUrls); }
@@ -214,7 +242,10 @@ async function submit(server: McpServerConfig, mediaType: "image" | "video", raw
         const taskId = await submitGeneration({ mediaType, modelId, capabilities: capability, params, media, reuseState: {
             mcpServerId: server.id, character_id: input.character_id, brand_id: input.design_system_id,
             original_prompt: input.prompt, slotLocalUrls,
-            photoReferences: Object.values(slotLocalUrls).flat().map(url => ({ url, automatic: true })),
+            photoReferences: [
+                ...Object.values(slotLocalUrls).flat().map(url => ({ url, automatic: true })),
+                ...uploaded.map(id => ({ url: `/api/workflows/assets/${id}`, automatic: false })),
+            ],
             external_references: !!(input.input_image_url || input.reference_image_urls?.length),
         } });
         return textResult({ task_id: taskId, model: modelId, status: "submitted", next: "Call get_generation with this task_id until status is completed or failed." });
@@ -244,14 +275,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
     if (!server) return rpcError(null, -32001, "MCP no autorizado o desactivado.", 401);
     const limited = await limitRequest(`mcp:${serverId}`, 60); if (limited) return limited;
     let message: RpcRequest;
-    try { message = JSON.parse(Buffer.from(await readLimitedBody(req, 64 * 1024)).toString("utf8")) as RpcRequest; }
-    catch { return rpcError(null, -32700, "JSON inválido."); }
-    if (message.jsonrpc !== "2.0" || !message.method) return rpcError(message.id, -32600, "Solicitud JSON-RPC inválida.");
+    try {
+        const body = await readLimitedBody(req, 17 * 1024 * 1024);
+        message = JSON.parse(new TextDecoder().decode(body)) as RpcRequest;
+        if (body.length > 64 * 1024 && !(message?.method === "tools/call" && (message.params as { name?: string })?.name === "upload_image"))
+            return rpcError(null, -32602, "Usa upload_image para archivos. Las demás solicitudes admiten hasta 64 KiB.", 413);
+    }
+    catch (error) {
+        if (error instanceof Error && error.message === "ERR_BODY_TOO_LARGE") return rpcError(null, -32602, "Solicitud demasiado grande. Sube una imagen de hasta 12 MiB por llamada.", 413);
+        return rpcError(null, -32700, "JSON inválido.");
+    }
+    if (message?.jsonrpc !== "2.0" || !message.method) return rpcError(message?.id, -32600, "Solicitud JSON-RPC inválida.");
     void touchMcpServer(server.id).catch(() => undefined);
     if (message.method === "initialize") return response(message.id, {
         protocolVersion: "2025-06-18",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: server.name, version: "1.2.0", description: server.description || undefined },
+        serverInfo: { name: server.name, version: "1.3.0", description: server.description || undefined },
     });
     if (message.method === "notifications/initialized") return new NextResponse(null, { status: 202 });
     if (message.method === "ping") return response(message.id, {});
@@ -270,7 +309,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ser
         if (call.data.name === "list_models") return response(message.id, await listModels(server, call.data.arguments));
         if (libraryTools.some(tool=>tool.name===call.data.name)) {
             try { return response(message.id,textResult(await callLibrary(server,call.data.name,call.data.arguments))); }
-            catch (error) { return response(message.id,textResult(error instanceof z.ZodError ? "Datos inválidos. Revisa los campos de la herramienta." : "No se pudo acceder a la biblioteca. Verifica permisos, referencias y límites.",true)); }
+            catch (error) { return response(message.id,textResult(error instanceof McpUploadError ? error.message : error instanceof z.ZodError ? "Datos inválidos. Revisa los campos de la herramienta." : "No se pudo acceder a la biblioteca. Verifica permisos, referencias y límites.",true)); }
         }
         if (call.data.name === "generate_image" && supportsMedia(server, "image")) return response(message.id, await submit(server, "image", call.data.arguments));
         if (call.data.name === "generate_video" && supportsMedia(server, "video")) return response(message.id, await submit(server, "video", call.data.arguments));

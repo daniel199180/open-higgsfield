@@ -1,9 +1,10 @@
+import sharp from "sharp";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 test("MCP discovers active models at call time and keeps legacy servers isolated", async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "oc-mcp-"));
@@ -58,9 +59,17 @@ test("MCP discovers active models at call time and keeps legacy servers isolated
             return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
         };
     }
+    const png = await sharp(randomBytes(256 * 256 * 3), { raw: { width: 256, height: 256, channels: 3 } }).png().toBuffer();
+    const base64 = png.toString("base64");
+    const edits: FormData[] = [];
     const calls: string[] = [];
     const requests: Array<{messages?: Array<{role:string;content:string}>;prompt?:string}> = [];
     t.mock.method(globalThis, "fetch", async (_url: URL, options: RequestInit) => {
+        if (String(_url).endsWith("/v1/models")) return Response.json({ data: [{ id: "gpt-image-2.5-sunburst" }] });
+        if (options.body instanceof FormData) {
+            edits.push(options.body);
+            return Response.json({ data: [{ b64_json: base64 }] });
+        }
         const payload = JSON.parse(String(options.body));
         requests.push(payload);
         if (payload.messages) return Response.json({choices:[{finish_reason:"stop",message:{content:"Una taza en primer plano"}}]});
@@ -162,4 +171,36 @@ test("MCP discovers active models at call time and keeps legacy servers isolated
     assert.deepEqual(messages?.[1],{role:"user",content:"Una taza"});
     assert.doesNotMatch(JSON.stringify(messages),/privad|ff1234|ortograf/i);
     assert.match(requests.at(-1)?.prompt ?? "",/^Una taza en primer plano[\s\S]*Regla privada/);
+
+    assert.ok(tools.some((tool: { name: string }) => tool.name === "upload_image"));
+    assert.ok((await call("upload_image", { base64: "abc!" })).error);
+    assert.ok((await call("upload_image", { base64: Buffer.from("<svg/>").toString("base64") })).error);
+    assert.equal((await call("generate_image", { prompt: base64 })).error, -32602);
+    const uploaded = await call("upload_image", { base64 });
+    assert.ok(uploaded.image_id, uploaded.error);
+    assert.deepEqual(await call("upload_image", { base64: "data:image/png;base64," + base64 }), uploaded);
+    const ref = { image_id: uploaded.image_id };
+    const person = { name: "Sara", description: "Personaje ilustrado", references: [ref] };
+    assert.ok((await onlyA("create_character", person)).error);
+    assert.ok((await call("create_character", person)).character_id);
+    assert.ok((await call("create_design_system", { name: "Logo", primary_color: "#ffaa00", secondary_color: "#111111", accent_color: "#ffffff", logos: [ref] })).design_system_id);
+    const frame = { prompt: "Giro", input_image_id: ref.image_id };
+    assert.ok((await onlyA("generate_video", frame)).error);
+    assert.ok((await call("generate_video", { ...frame, input_image_url: "https://example.org/test.png" })).error);
+    const clip = await call("generate_video", frame);
+    assert.ok(clip.task_id, clip.error);
+    stopPolling(clip.task_id);
+    assert.match(JSON.stringify(requests.at(-1)), /api\/provider-input\//);
+
+    const openai = await upsertProviderConnection({ provider: "openai", name: "Test", enabled: true, credentials: { apiKey: "fixture-only" } });
+    const model = `openai:image:${openai.id}:gpt-image-2.5-sunburst`;
+    const edit = await call("generate_image", { model, prompt: "Fondo azul", reference_image_ids: [ref.image_id] });
+    assert.ok(edit.task_id, edit.error);
+    stopPolling(edit.task_id);
+    const input = edits[0].get("image[]") as File;
+    assert.equal(input.type, "image/png");
+    assert.deepEqual(await sharp(Buffer.from(await input.arrayBuffer())).raw().toBuffer(), await sharp(png).raw().toBuffer());
+    const { getTask } = await import("../src/lib/task-store");
+    assert.deepEqual(getTask(edit.task_id)?.reuse_state?.photoReferences, [{ url: "/api/workflows/assets/" + ref.image_id, automatic: false }]);
+    assert.ok(!JSON.stringify(getTask(edit.task_id)?.reuse_state).includes(base64));
 });

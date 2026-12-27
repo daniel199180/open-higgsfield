@@ -1,4 +1,5 @@
 import "server-only";
+import { requireUpload, uploadImage, uploadSchema } from "./mcp-upload";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { workflowStore } from "@/workflows/store";
@@ -29,6 +30,7 @@ import type { CanonicalMediaInputs, CanonicalParams } from "@/models/canonical";
 type Owned = { mcpOwnerId?: string };
 type Server = Pick<McpServerConfig, "id" | "sharedLibrary">;
 const photo = z.union([
+  z.strictObject({ image_id: z.uuid() }),
   z.strictObject({
     task_id: z.string().regex(/^[\w-]{1,100}$/),
     index: z.number().int().min(0).max(9).optional(),
@@ -39,6 +41,7 @@ const name = z.string().trim().min(1).max(80);
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/);
 const visual_rules = z.string().trim().max(1000).optional();
 const schemas = {
+  upload_image: uploadSchema,
   list_characters: z.strictObject({}),
   list_design_systems: z.strictObject({}),
   create_character: z.strictObject({
@@ -62,13 +65,14 @@ const schemas = {
   }),
 };
 const descriptions = {
+  upload_image: "Sube una foto a la galería sin URL. Envía base64 real del archivo, nunca una ruta. Devuelve image_id reutilizable en este MCP para generar imágenes y videos, personajes y logos.",
   list_characters: "Lista personajes disponibles para character_id.",
   list_design_systems:
     "Lista sistemas de diseño disponibles para design_system_id.",
   create_character:
-    "Guarda un personaje. La primera referencia es la portada. Usa URLs HTTPS públicas o tareas de imagen de este MCP.",
+    "Guarda un personaje. La primera referencia es la portada. Usa image_id de upload_image, URL HTTPS o task_id de este MCP.",
   create_design_system:
-    "Crea un sistema de diseño con colores hexadecimales, fuentes, voz, reglas y logos opcionales de este MCP o HTTPS.",
+    "Crea un sistema de diseño con colores hexadecimales, fuentes, voz, reglas y logos opcionales mediante image_id de upload_image, task_id o URL HTTPS.",
 };
 export const libraryTools = Object.entries(schemas).map(([name, schema]) => ({
   name,
@@ -83,7 +87,9 @@ function allowed(server: Server, item?: Owned) {
 async function importPhotos(server: Server, inputs: z.infer<typeof photo>[]) {
   const ids: string[] = [];
   for (const ref of inputs) {
-    if ("url" in ref) {
+    if ("image_id" in ref) {
+      ids.push(await requireUpload(server.id, ref.image_id));
+    } else if ("url" in ref) {
       const file = await downloadPublicMedia(ref.url, 0, 12 * 1024 * 1024);
       if (!file.mimeType.startsWith("image/")) throw new Error("invalid image");
       ids.push((await saveAsset(file.data, "image")).id);
@@ -101,6 +107,7 @@ async function importPhotos(server: Server, inputs: z.infer<typeof photo>[]) {
 }
 
 export async function callLibrary(server: Server, tool: string, args: unknown) {
+  if (tool === "upload_image") return { ...await uploadImage(server.id, args) };
   const store = workflowStore();
   if (tool === "list_characters") {
     schemas.list_characters.parse(args ?? {});

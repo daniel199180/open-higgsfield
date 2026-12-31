@@ -43,6 +43,8 @@ import { ImageAttachmentButton } from "@/components/command-bar/ImageAttachmentB
 import { GenerationPrice } from "@/components/studio/GenerationPrice";
 import { DesignSystemPill } from "@/components/command-bar/DesignSystemPill";
 import { CharacterPill } from "@/components/command-bar/CharacterPill";
+import { PoseSelector } from "@/components/command-bar/PoseSelector";
+import { poseReferenceSlots, type SelectedPose } from "@/poses/types";
 import { CompanySelect, useCompanySelection } from "@/components/command-bar/CompanySelect";
 import type { Character } from "@/social/types";
 import type { BrandSystem } from "@/social/types";
@@ -147,6 +149,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
     const [brandsLoading, setBrandsLoading] = useState(true);
     const [characters, setCharacters] = useState<Character[]>([]);
     const [selectedCharacterId, setSelectedCharacterId] = useState("");
+    const [selectedPose, setSelectedPose] = useState<SelectedPose | null>(null);
     const companySelection = useCompanySelection();
 
     const loadCharacters = useCallback(async () => {
@@ -804,6 +807,9 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
             const storedBrand = brands.find((brand) => brand.id === selectedBrandId);
             const selectedBrand = storedBrand && brandForGeneration(storedBrand, mode === "image" ? "post" : mode, referencePurpose);
             const selectedCharacter = characters.find((character) => character.id === selectedCharacterId);
+            if (mode === "image" && selectedPose && !poseReferenceSlots(imageUploadSlots).length) {
+                throw new Error("El modelo elegido no admite imágenes de referencia para la pose. Elige otro modelo o quita la pose.");
+            }
             if (selectedCharacter && mode !== "video" && !imageUploadSlots.some(slot => slot.kind === "image")) {
                 throw new Error("El modelo elegido no admite las referencias del personaje. Selecciona otro modelo de imagen.");
             }
@@ -942,6 +948,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                         body.append("reference_purpose", referencePurpose);
                     }
                     if (selectedCharacter) body.append("character_id", selectedCharacter.id);
+                    if (selectedPose) body.append("pose", JSON.stringify({ id: selectedPose.id, style: selectedPose.style, angle: selectedPose.angle }));
                     body.append("size_aspect", ratio);
                     body.append("size_resolution", sizeResolution);
                     body.append("field_values", JSON.stringify(fieldValues));
@@ -1360,6 +1367,7 @@ function MediaCommandBar({ mode, onModeChange }: CommandBarProps & { mode: "vide
                                     </select>
                                 </label>}
                             <CharacterPill characters={characters} selectedId={selectedCharacterId} onSelect={setSelectedCharacterId} />
+                            {mode === "image" && <PoseSelector selected={selectedPose} onSelect={setSelectedPose} disabled={isGenerating || creatingChat} supportsReferences={poseReferenceSlots(imageUploadSlots).length > 0} />}
                             <CompanySelect companies={companySelection.companies} selectedId={companySelection.selectedId} onSelect={companySelection.select} />
                             {mode === "video" ? (
                                 <>

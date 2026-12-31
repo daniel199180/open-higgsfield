@@ -25,6 +25,8 @@ import { workflowStore } from "@/workflows/store";
 import { WorkflowError } from "@/workflows/types";
 import { requireCompany } from "@/library/server";
 import { isCarouselModel } from "@/social/carousel-models";
+import { attachPoseImageReference, resolvePoseSelection } from "@/poses/server";
+import { poseDirections } from "@/poses/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -43,6 +45,9 @@ async function generate(req: NextRequest) {
     return NextResponse.json({ error: `ERR_UNKNOWN_IMAGE_MODEL: ${modelId}` }, { status: 400 });
   }
   const imageCaps = caps as ImageModelCapability;
+  let selectedPose: ReturnType<typeof resolvePoseSelection>;
+  try { selectedPose = resolvePoseSelection(form.get("pose")); }
+  catch (error) { return NextResponse.json({ error: error instanceof WorkflowError ? error.message : "Pose inválida." }, { status: 400 }); }
 
   const adapter = (caps.provider ?? "freepik") === "freepik" ? getImageAdapter(modelId) : undefined;
   if ((caps.provider ?? "freepik") === "freepik" && !adapter) {
@@ -104,6 +109,7 @@ async function generate(req: NextRequest) {
     character = characterSnapshot(saved);
   }
   if (character && !carouselProjectId) prompt = [prompt, characterIdentityPrompt(character)].filter(Boolean).join("\n\n");
+  if (selectedPose) prompt = [prompt, poseDirections(selectedPose)].filter(Boolean).join("\n\n");
   if (caps.prompt_required && !prompt) {
     return NextResponse.json({ error: "ERR_PROMPT_REQUIRED" }, { status: 400 });
   }
@@ -151,6 +157,7 @@ async function generate(req: NextRequest) {
       // generate a character.
       await attachCharacterImageReferences(form, imageCaps, character);
     }
+    if (selectedPose) await attachPoseImageReference(form, imageCaps, selectedPose);
   } catch (error) {
     return NextResponse.json({ error: error instanceof WorkflowError ? error.message : "No se pudieron preparar las referencias visuales." }, { status: error instanceof WorkflowError ? error.status : 500 });
   }
@@ -222,7 +229,9 @@ async function generate(req: NextRequest) {
       capabilities: caps,
       params,
       media,
-      reuseState: { ...chat, ...(requestedAspect === "4:5" ? { output_aspect_ratio: requestedAspect } : {}), fieldValues, slotLocalUrls, photoReferences, original_prompt: originalPrompt },
+      reuseState: { ...chat, ...(requestedAspect === "4:5" ? { output_aspect_ratio: requestedAspect } : {}), fieldValues, slotLocalUrls, photoReferences, original_prompt: originalPrompt,
+        ...(selectedPose ? { pose: { id: selectedPose.id, style: selectedPose.style, angle: selectedPose.angle } } : {}),
+      },
     });
     if (carouselProjectId) await attachCarouselTask(carouselProjectId, carouselSlideId, taskId);
     return NextResponse.json({ task_id: taskId });
